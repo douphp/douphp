@@ -30,6 +30,7 @@ use Dou\Core\Service\Metadata\MetadataValues;
 use Dou\Core\Service\System\ModuleLanguageManifest;
 use Dou\Core\Service\System\ModuleSettingReader;
 use Dou\Core\Service\Upgrade\ModuleVersionStore;
+use Dou\Core\Service\Upgrade\PreflightService;
 use Dou\Core\Support\Arr;
 use Dou\Core\Support\FileHelper;
 use Dou\Core\Support\Naming;
@@ -146,7 +147,7 @@ class InstallService extends BaseService
         // 类缺失（旧版本代码窗口）时回退旧版基础目录可写检查，行为不劣化）
         if (class_exists('Dou\\Core\\Service\\Upgrade\\PreflightService')) {
             $preflight = new \Dou\Core\Service\Upgrade\PreflightService();
-            $report = $preflight->check($this->rootDir, $this->preflightAliasDirs());
+            $report = $preflight->check($this->rootDir, $this->preflightAliasDirs(), $type === 'module' && $mode === 'update');
             foreach (array_merge($report['warnings'], $report['notices']) as $preflightLine) {
                 $logs[] = (string) $preflightLine;
             }
@@ -1032,7 +1033,24 @@ class InstallService extends BaseService
         }
 
         $version = isset($params['version']) ? (string) $params['version'] : '';
+        $applyRecord = '';
+        if ($type === 'module' && $mode === 'update' && !empty($params['install_id']) && class_exists(PreflightService::class)) {
+            $record = array(
+                'install_id' => (string) $params['install_id'],
+                'cloud_id' => $cloudId,
+                'started_at' => time(),
+                'php_sapi' => PHP_SAPI,
+                'max_execution_time' => (string) ini_get('max_execution_time'),
+                'memory_limit' => (string) ini_get('memory_limit'),
+            );
+            $applyRecord = $this->writeApplyRecord($record);
+            $logs[] = '模块升级环境 PHP SAPI=' . $record['php_sapi']
+                . '，max_execution_time=' . $record['max_execution_time'] . '，memory_limit=' . $record['memory_limit'];
+        }
         $wrong = $this->install($type, $cloudId, $mode, $version, isset($params['source']) && (string) $params['source'] === 'offline');
+        if ($applyRecord !== '') {
+            @unlink($applyRecord);
+        }
         // 附加说明无论成败都回传：失败时含快照回滚结果
         foreach ($this->installNotes as $note) {
             $logs[] = (string) $note;
@@ -1052,6 +1070,24 @@ class InstallService extends BaseService
         }
 
         return array('ok' => true, 'error' => '', 'logs' => $logs);
+    }
+
+    /**
+     * 持久化 apply 开始记录，异常中断时供下一次预检读取。
+     *
+     * @param array $record 模块升级会话与 PHP 环境
+     * @return string 诊断文件路径，写入失败时为空串
+     */
+    private function writeApplyRecord(array $record)
+    {
+        $path = $this->rootDir . PreflightService::APPLY_RECORD;
+        $temp = $path . '.tmp';
+        $json = json_encode($record);
+        if (is_string($json) && @file_put_contents($temp, $json, LOCK_EX) === strlen($json) && @rename($temp, $path)) {
+            return $path;
+        }
+        @unlink($temp);
+        return '';
     }
 
     /**

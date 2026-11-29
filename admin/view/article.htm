@@ -168,7 +168,7 @@
        <div class="form-item">
         <div class="form-label">{$lang.attach_download}</div>
         <div class="input-block">
-         {include file="inc/file_attachment.tpl" list_html=$article.attach_list_html}
+         {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$article.attach_list_html}
          <p class="cue">{$lang.attach_cue}</p>
         </div>
        </div>

@@ -84,15 +84,17 @@ class WorkController extends BaseController
      */
     public function add()
     {
-        $this->mustLoginAndPermission();
+        $userId = $this->mustLoginAndPermission();
 
         $bundle = $this->workProductService->buildWorkProductDefaultData();
+        attachment()->cleanupUserDrafts('user', $userId, 'product');
 
         return ApiResponse::success(array(
             'title' => lang('product_add'),
             'product' => $bundle['product'],
             'product_category' => ProductCategory::flat(),
             'img_list' => $bundle['img_list'],
+            'draft_token' => attachment()->newDraftToken('user', $userId),
             'brand_list' => Config::get('features.brand', false) ? Brand::applyDefaultOrder()->get() : array(),
         ));
     }
@@ -105,13 +107,16 @@ class WorkController extends BaseController
      * store 与 insert 同为非 update 场景，规则一致）。
      *
      * @param WorkProductFormRequest $formRequest
+     * @param Request $request
      * @return Response
      */
-    public function store(WorkProductFormRequest $formRequest)
+    public function store(WorkProductFormRequest $formRequest, Request $request)
     {
-        $this->mustLoginAndPermission();
+        $userId = $this->mustLoginAndPermission();
 
-        $this->workProductService->store($formRequest->validated(), (int) auth('api')->workId());
+        $this->workProductService->store(
+            $formRequest->validated(), (int) auth('api')->workId(), $userId, (string) $request->post('draft_token', '')
+        );
 
         return ApiResponse::success(array(), lang('product_add') . lang('success'));
     }

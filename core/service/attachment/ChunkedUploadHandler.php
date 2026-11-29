@@ -75,8 +75,12 @@ class ChunkedUploadHandler
         if (!Check::number($blobNumRaw) || !Check::number($totalBlobNumRaw)) {
             return $data;
         }
-        $blobNum = $blobNumRaw;
-        $totalBlobNum = $totalBlobNumRaw;
+        $blobNum = (int) $blobNumRaw;
+        $totalBlobNum = (int) $totalBlobNumRaw;
+        if ($blobNum < 1 || $blobNum > $totalBlobNum || $totalBlobNum > 10000) {
+            $data['wrong'] = lang('attachment_chunk_failed');
+            return $data;
+        }
         $sqlLinkUrl = isset($chunkInput['sql_link_url']) ? $chunkInput['sql_link_url'] : '';
         $fileName = isset($chunkInput['file_name']) ? $chunkInput['file_name'] : '';
 
@@ -115,6 +119,8 @@ class ChunkedUploadHandler
         }
 
         $fileAddress = $fullFileDir . $fullFileName;
+        $chunkName = $customFilename . '.' . $fileType . '__';
+        $chunkPrefix = $fullFileDir . $chunkName;
         $relativePath = $fileDir . $fullFileName;
 
         $record = DB::table('file')->where('file', $relativePath)->find();
@@ -130,26 +136,16 @@ class ChunkedUploadHandler
         if (!$uploaded instanceof UploadedFile) {
             return $data;
         }
-        if (!$uploaded->move($fullFileDir, $fullFileName . '__' . $blobNum)) {
+        if (!$uploaded->move($fullFileDir, $chunkName . $blobNum)) {
             $data['wrong'] = attachment()->formatFileWrong();
             return $data;
         }
 
         if ($blobNum == $totalBlobNum) {
-            $fp = fopen($fileAddress, 'w+');
-            if ($fp === false) {
-                $data['wrong'] = attachment()->formatFileWrong();
+            $error = $this->assemble($fileAddress, $chunkPrefix, $totalBlobNum);
+            if ($error !== '') {
+                $data['wrong'] = lang($error);
                 return $data;
-            }
-            for ($i = 1; $i <= $totalBlobNum; $i++) {
-                $chunk = file_get_contents($fileAddress . '__' . $i);
-                if ($chunk !== false) {
-                    fwrite($fp, $chunk);
-                }
-            }
-            fclose($fp);
-            for ($i = 1; $i <= $totalBlobNum; $i++) {
-                @unlink($fileAddress . '__' . $i);
             }
 
             clearstatcache();
@@ -205,7 +201,7 @@ class ChunkedUploadHandler
                 $data['html'] = '<a class="btn" href="' . $data['file_path'] . '" target="_blank" data-file="' . $number . '">' . lang('down') . '</a>';
             }
         } else {
-            if (file_exists($fileAddress . '__' . $blobNum)) {
+            if (file_exists($chunkPrefix . $blobNum)) {
                 $data['code'] = 1;
                 $data['msg'] = 'waiting';
                 $data['file_path'] = '';
@@ -213,5 +209,70 @@ class ChunkedUploadHandler
         }
 
         return $data;
+    }
+
+    /**
+     * 校验分片后流式合并，完成前保留原文件与分片。
+     *
+     * @param string $fileAddress 目标文件
+     * @param string $chunkPrefix 本次上传的分片路径前缀
+     * @param int $total 分片数量
+     * @return string 失败时返回语言键
+     */
+    private function assemble($fileAddress, $chunkPrefix, $total)
+    {
+        for ($i = 1; $i <= $total; $i++) {
+            if (!is_file($chunkPrefix . $i)) {
+                return 'attachment_chunk_missing';
+            }
+        }
+
+        $temp = @tempnam(dirname($fileAddress), 'dou-media-');
+        if ($temp === false) {
+            return 'attachment_chunk_failed';
+        }
+
+        try {
+            $output = @fopen($temp, 'wb');
+            if ($output === false) {
+                return 'attachment_chunk_failed';
+            }
+            try {
+                for ($i = 1; $i <= $total; $i++) {
+                    $input = @fopen($chunkPrefix . $i, 'rb');
+                    if ($input === false) {
+                        return 'attachment_chunk_missing';
+                    }
+                    $size = fstat($input);
+                    if (!$size || $size['size'] <= 0) {
+                        fclose($input);
+                        return 'attachment_chunk_missing';
+                    }
+                    $copied = stream_copy_to_stream($input, $output);
+                    fclose($input);
+                    if ($copied !== $size['size']) {
+                        return 'attachment_chunk_failed';
+                    }
+                }
+                if (!fflush($output)) {
+                    return 'attachment_chunk_failed';
+                }
+            } finally {
+                fclose($output);
+            }
+            if (!@rename($temp, $fileAddress)) {
+                return 'attachment_chunk_failed';
+            }
+        } finally {
+            if (is_file($temp)) {
+                @unlink($temp);
+            }
+        }
+
+        for ($i = 1; $i <= $total; $i++) {
+            @unlink($chunkPrefix . $i);
+        }
+
+        return '';
     }
 }

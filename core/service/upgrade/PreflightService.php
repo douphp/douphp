@@ -35,14 +35,18 @@ if (!defined('IN_DOUCO')) {
  */
 class PreflightService
 {
+    /** @var string 模块升级 apply 的诊断文件 */
+    const APPLY_RECORD = 'storage/state/cloud_apply.json';
+
     /**
      * 执行前置检查。
      *
      * @param string $rootPath 站点根目录（结尾带 /）
      * @param array $aliasDirs 可选：自定义后台/接口/小程序目录名（不存在自动跳过）
+     * @param bool $moduleUpdate 是否检查模块升级体积和中断记录
      * @return array array('ok' => bool, 'errors' => string[], 'warnings' => string[], 'notices' => string[])
      */
-    public function check($rootPath, array $aliasDirs = array())
+    public function check($rootPath, array $aliasDirs = array(), $moduleUpdate = false)
     {
         $errors = array();
         $warnings = array();
@@ -85,9 +89,25 @@ class PreflightService
         }
 
         // 4) 磁盘余量友情提示（仅可用空间可能不足时输出；不阻断）
-        $diskHint = $this->diskHint($rootPath);
+        $tableStatus = $moduleUpdate ? DB::fnQuery('SHOW TABLE STATUS') : null;
+        $diskHint = $this->diskHint($rootPath, $tableStatus);
         if ($diskHint !== '') {
             $notices[] = $diskHint;
+        }
+        if ($moduleUpdate) {
+            $tableHint = $this->largeTableHint((array) $tableStatus);
+            if ($tableHint !== '') {
+                $warnings[] = $tableHint;
+            }
+            $recordPath = rtrim($rootPath, '/\\') . '/' . self::APPLY_RECORD;
+            $record = is_file($recordPath) ? json_decode((string) @file_get_contents($recordPath), true) : null;
+            if (is_array($record) && isset($record['started_at'], $record['cloud_id'], $record['install_id'])
+                && is_int($record['started_at']) && is_string($record['cloud_id'])
+                && preg_match('/^[a-zA-Z0-9_-]+$/', $record['cloud_id'])
+                && is_string($record['install_id']) && $record['install_id'] !== ''
+                && $record['started_at'] >= time() - 14400 && $record['started_at'] <= time()) {
+                $warnings[] = '上次模块 ' . $record['cloud_id'] . ' 的升级可能中断，请先核对模块状态和升级还原点。';
+            }
         }
 
         return array(
@@ -147,9 +167,10 @@ class PreflightService
      * 该提示仅供参考，绝不阻断升级：真正的护栏是升级各写点的「写入失败即中止并清理」。
      *
      * @param string $rootPath
+     * @param array|null $tableStatus 已读取的数据库表体积，未读取时传 null
      * @return string 空间可能不足时的友情提示；空间充足或无法检测时为空串
      */
-    private function diskHint($rootPath)
+    private function diskHint($rootPath, $tableStatus)
     {
         $rootPath = rtrim(str_replace('\\', '/', (string) $rootPath), '/') . '/';
 
@@ -171,7 +192,7 @@ class PreflightService
 
         // 数据库体积（Data_length + Index_length）
         $dbBytes = 0;
-        $rows = DB::fnQuery('SHOW TABLE STATUS');
+        $rows = $tableStatus === null ? DB::fnQuery('SHOW TABLE STATUS') : $tableStatus;
         if (is_array($rows)) {
             foreach ($rows as $row) {
                 $dbBytes += isset($row['Data_length']) ? (int) $row['Data_length'] : 0;
@@ -187,6 +208,34 @@ class PreflightService
         return '友情提示：本次升级预计占用磁盘约 ' . $this->formatBytes($estimate)
             . '（代码 ' . $this->formatBytes($codeBytes) . ' + 数据库 ' . $this->formatBytes($dbBytes) . '，含约 20% 余量）'
             . '，当前磁盘可用 ' . $this->formatBytes($free) . '，空间可能不足，建议先清理磁盘。该提示仅供参考，不会中断升级。';
+    }
+
+    /**
+     * 提示大表升级可能耗时，并给出当前站点表的体积估算。
+     *
+     * @param array $tableStatus 数据库表状态
+     * @return string 大表提示，无大表时为空串
+     */
+    private function largeTableHint(array $tableStatus)
+    {
+        $prefix = (string) DB::getPrefix();
+        $sizes = array();
+        foreach ($tableStatus as $row) {
+            if (isset($row['Name'], $row['Data_length'], $row['Index_length']) && strpos($row['Name'], $prefix) === 0) {
+                $sizes[$row['Name']] = (float) $row['Data_length'] + (float) $row['Index_length'];
+            }
+        }
+        if (!$sizes || max($sizes) < 268435456) {
+            return '';
+        }
+
+        arsort($sizes);
+        $largest = array();
+        foreach (array_slice($sizes, 0, 3, true) as $name => $bytes) {
+            $largest[] = $name . '（' . $this->formatBytes($bytes) . '）';
+        }
+        return '大表升级可能耗时较久。当前站点数据库估算 ' . $this->formatBytes(array_sum($sizes))
+            . '，体积最大的表为 ' . implode('、', $largest) . '。';
     }
 
     /**

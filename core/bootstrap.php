@@ -42,7 +42,16 @@ if (!file_exists(STORAGE_PATH . 'state/install.lock')
         $onInstall = is_string($path) && preg_match('#/install(/|$)#', $path);
     }
     if (!$onInstall) {
-        header('Location: ' . (preg_match('#/(admin|api)(/|$)#', $script) ? '../install/index.php' : 'install/index.php'));
+        // 安装向导固定在站点根，须用根相对路径跳转：按当前 URL 相对拼接时，
+        // 伪静态深链接（如 /article/1.html）会被浏览器解析成 /article/install/index.php。
+        $basePath = '';
+        if ($script !== '') {
+            $basePath = preg_replace('#/(?:[^/]+/)?index\.php$#', '', $script);
+            if ($basePath === $script) {
+                $basePath = rtrim(str_replace('\\', '/', dirname($script)), '/');
+            }
+        }
+        header('Location: ' . $basePath . '/install/index.php');
         exit();
     }
 }

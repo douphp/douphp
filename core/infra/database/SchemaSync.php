@@ -140,9 +140,10 @@ class SchemaSync
      * 执行一条 SQL（dry_run 时只收集）。
      *
      * @param string $sql
+     * @param array $fallback 合并语句明确失败时按顺序执行的原语句
      * @return bool 是否成功
      */
-    private function exec($sql)
+    private function exec($sql, array $fallback = array())
     {
         $sql = trim($sql);
         if ($sql === '') {
@@ -153,12 +154,30 @@ class SchemaSync
             $this->log('[DRY-RUN] ' . $sql);
             return true;
         }
-        $result = DB::query($sql);
+        $exception = null;
+        try {
+            $result = DB::query($sql);
+        } catch (\mysqli_sql_exception $e) {
+            $exception = $e;
+            $result = false;
+        }
         if ($result === false) {
             // 附加库端原始错误（如 5.6 的 "Specified key was too long"）：同一条 SQL 在不同
             // MySQL 版本上的失败原因不同，没有原始错误文本将无法从日志分辨根因。
-            $dbError = $this->lastDbError();
-            $this->error('SQL 执行失败：' . $sql . ($dbError !== '' ? '（MySQL: ' . $dbError . '）' : ''));
+            $dbError = $exception === null ? $this->lastDbError() : $exception->getMessage();
+            $message = 'SQL 执行失败：' . $sql . ($dbError !== '' ? '（MySQL: ' . $dbError . '）' : '');
+            // 连接中断时提交结果未知，避免重放可能已经提交的语句。
+            if ($fallback && $dbError !== '' && !preg_match('/server has gone away|lost connection|connection.*(?:closed|reset)|error reading.*communication/i', $dbError)) {
+                $this->log('[WARN] 合并语句回退：' . $message);
+                $ok = true;
+                foreach ($fallback as $part) {
+                    if (!$this->exec($part)) {
+                        $ok = false;
+                    }
+                }
+                return $ok;
+            }
+            $this->error($message);
             return false;
         }
         $this->log('[OK] ' . $sql);
@@ -1018,10 +1037,19 @@ class SchemaSync
     /**
      * 按全部标准文件同步现网结构（补建缺失表、增删改列、增删改索引、对齐表选项）。
      *
+     * 调用前若已有失败语句（改名 / 补列 / 时间迁移等未完成），直接中止并返回零同步统计
+     * （failed 为已有错误数）：此时旧数据尚未迁到标准列，继续同步会把旧列当
+     * 「标准外多余列」删除或按新语义改写，造成不可逆的数据损坏，须由调用方读取
+     * getErrors() 后中止升级。
+     *
      * @return array array('synced' => n, 'created' => n, 'skipped' => n, 'failed' => n, 'statements' => n)
      */
     public function syncStandards()
     {
+        if ($this->hasErrors()) {
+            $this->log('迁移阶段已存在失败语句，跳过结构同步（先处理失败语句后重试）');
+            return array('synced' => 0, 'created' => 0, 'skipped' => 0, 'failed' => count($this->errors), 'statements' => count($this->statements));
+        }
         $this->parseStandards();
         $stats = array('synced' => 0, 'created' => 0, 'skipped' => 0, 'failed' => 0);
         foreach ($this->models as $model) {
@@ -1089,9 +1117,8 @@ class SchemaSync
         // 3) 多余索引 / 定义不符索引：先删（避免后续删列时索引悬挂）
         $indexOps = array('drop' => array(), 'add' => array());
         $this->diffIndexes($model, $curIndexes, $indexOps, $curColumns);
-        foreach ($indexOps['drop'] as $sql) {
-            $this->exec($sql);
-        }
+        $this->execAlterParts($actual, $indexOps['drop']);
+        $columnOps = array();
 
         // 4) 多余列删除（向量列例外：VECTOR 为 AliSQL 私有类型，标准文件无法表达维度，
         //    删除后只能整表重新生成向量，故标准外向量列一律保留）
@@ -1101,7 +1128,7 @@ class SchemaSync
                     $this->log('保留向量列（标准外，不删除）：' . $actual . '.' . $curColumns[$colName]['COLUMN_NAME']);
                     continue;
                 }
-                $this->exec('ALTER TABLE ' . $actual . ' DROP `' . $curColumns[$colName]['COLUMN_NAME'] . '`');
+                $columnOps[] = 'DROP `' . $curColumns[$colName]['COLUMN_NAME'] . '`';
             }
         }
 
@@ -1120,7 +1147,7 @@ class SchemaSync
                 } elseif (isset($known[strtolower($prevStdName)])) {
                     $position = ' AFTER `' . $prevStdName . '`';
                 }
-                $this->exec('ALTER TABLE ' . $actual . ' ADD `' . $col['name'] . '` ' . $col['def'] . $position);
+                $columnOps[] = 'ADD `' . $col['name'] . '` ' . $col['def'] . $position;
                 $known[$lower] = true;
                 $curColumns[$lower] = null;
             }
@@ -1136,16 +1163,46 @@ class SchemaSync
             $stdSig = $this->standardColumnSignature($col['def']);
             $curSig = $this->currentColumnSignature($curColumns[$lower]);
             if (!$this->columnSignaturesMatch($stdSig, $curSig)) {
-                $this->exec('ALTER TABLE ' . $actual . ' MODIFY `' . $col['name'] . '` ' . $col['def']);
+                $columnOps[] = 'MODIFY `' . $col['name'] . '` ' . $col['def'];
             }
         }
+        $this->execAlterParts($actual, $columnOps);
 
         // 7) 缺失索引补建（在列就绪之后）
-        foreach ($indexOps['add'] as $sql) {
-            $this->exec($sql);
-        }
+        $this->execAlterParts($actual, $indexOps['add']);
 
         return 'synced';
+    }
+
+    /**
+     * 合并相邻的普通 ALTER 片段，主键和全文索引按原顺序单独执行。
+     *
+     * @param string $actual 带前缀的表名
+     * @param array $parts ALTER 操作片段
+     * @return void
+     */
+    private function execAlterParts($actual, array $parts)
+    {
+        $prefix = 'ALTER TABLE ' . $actual . ' ';
+        $batch = array();
+        $fallback = array();
+        // 空片段作为最后一个边界，提交尚未执行的普通片段。
+        $parts[] = '';
+        foreach ($parts as $part) {
+            if ($part !== '' && !preg_match('/^(?:DROP PRIMARY KEY|ADD (?:PRIMARY|FULLTEXT) KEY)\b/', $part)) {
+                $batch[] = $part;
+                $fallback[] = $prefix . $part;
+                continue;
+            }
+            if ($batch) {
+                $this->exec($prefix . implode(', ', $batch), count($batch) > 1 ? $fallback : array());
+                $batch = array();
+                $fallback = array();
+            }
+            if ($part !== '') {
+                $this->exec($prefix . $part);
+            }
+        }
     }
 
     /**
@@ -1329,8 +1386,8 @@ class SchemaSync
                     continue;
                 }
                 $ops['drop'][] = ($key === 'primary')
-                    ? 'ALTER TABLE ' . $actual . ' DROP PRIMARY KEY'
-                    : 'ALTER TABLE ' . $actual . ' DROP INDEX `' . $curIndexes[$key]['name'] . '`';
+                    ? 'DROP PRIMARY KEY'
+                    : 'DROP INDEX `' . $curIndexes[$key]['name'] . '`';
                 continue;
             }
             $std = $stdIndexes[$key];
@@ -1340,8 +1397,8 @@ class SchemaSync
                     continue;
                 }
                 $ops['drop'][] = ($key === 'primary')
-                    ? 'ALTER TABLE ' . $actual . ' DROP PRIMARY KEY'
-                    : 'ALTER TABLE ' . $actual . ' DROP INDEX `' . $curIndexes[$key]['name'] . '`';
+                    ? 'DROP PRIMARY KEY'
+                    : 'DROP INDEX `' . $curIndexes[$key]['name'] . '`';
                 $stdIndexes[$key]['needs_add'] = true;
             }
         }
@@ -1354,13 +1411,13 @@ class SchemaSync
             }
             $colText = $this->indexColumnsSql($std['columns']);
             if ($std['type'] === 'PRIMARY') {
-                $ops['add'][] = 'ALTER TABLE ' . $actual . ' ADD PRIMARY KEY (' . $colText . ')';
+                $ops['add'][] = 'ADD PRIMARY KEY (' . $colText . ')';
             } elseif ($std['type'] === 'UNIQUE') {
-                $ops['add'][] = 'ALTER TABLE ' . $actual . ' ADD UNIQUE KEY `' . $std['name'] . '` (' . $colText . ')';
+                $ops['add'][] = 'ADD UNIQUE KEY `' . $std['name'] . '` (' . $colText . ')';
             } elseif ($std['type'] === 'FULLTEXT') {
-                $ops['add'][] = 'ALTER TABLE ' . $actual . ' ADD FULLTEXT KEY `' . $std['name'] . '` (' . $colText . ')';
+                $ops['add'][] = 'ADD FULLTEXT KEY `' . $std['name'] . '` (' . $colText . ')';
             } else {
-                $ops['add'][] = 'ALTER TABLE ' . $actual . ' ADD KEY `' . $std['name'] . '` (' . $colText . ')';
+                $ops['add'][] = 'ADD KEY `' . $std['name'] . '` (' . $colText . ')';
             }
         }
     }
@@ -1539,6 +1596,10 @@ class SchemaSync
     /**
      * 列改名（保留数据；以现网定义 CHANGE，属性由最终结构同步校准）。
      *
+     * 新旧列并存时按标准判定：旧列仍在标准中（如新装站点）视为已迁移并跳过；
+     * 旧列已不在标准中则记错误——结构同步会删除旧列，两列并存说明数据归属不明，
+     * 必须人工核对后清理，避免静默丢数据。
+     *
      * @param string $table 裸表名
      * @param string $old 旧列名
      * @param string $new 新列名
@@ -1546,7 +1607,24 @@ class SchemaSync
      */
     public function renameColumn($table, $old, $new)
     {
-        if (!DB::tableExist($table) || !DB::fieldExist($table, $old) || DB::fieldExist($table, $new)) {
+        if (!DB::tableExist($table) || !DB::fieldExist($table, $old)) {
+            return false;
+        }
+        if (DB::fieldExist($table, $new)) {
+            $model = $this->getTableModel($table);
+            if ($model !== null) {
+                $oldInStandard = false;
+                foreach ($model['columns'] as $col) {
+                    if (strcasecmp($col['name'], $old) === 0) {
+                        $oldInStandard = true;
+                        break;
+                    }
+                }
+                if (!$oldInStandard) {
+                    $this->error('列改名冲突：' . $table . '.' . $old . ' 与 ' . $table . '.' . $new
+                        . ' 同时存在且旧列不在标准结构中，继续同步会丢失旧列数据，请人工核对后删除多余列再重试');
+                }
+            }
             return false;
         }
         $columns = $this->introspectColumns($table);
@@ -1757,13 +1835,56 @@ class SchemaSync
         if (!DB::tableExist($table) || !DB::fieldExist($table, $column)) {
             return;
         }
+        $where = $this->swapValueCondition($column, $from, $extraWhere);
+        $this->exec("UPDATE " . DB::tableName($table) . " SET `" . $column . "` = '" . DB::escapeString($to) . "' WHERE " . $where);
+    }
+
+    /**
+     * 合并同一列上互不依赖的值替换，所有规则按更新前的值匹配。
+     *
+     * @param string $table 表名
+     * @param string $column 列名
+     * @param array $rules 按顺序排列的规则，每项为 array(旧值, 新值, 可选附加条件)
+     * @return void
+     */
+    public function swapValues($table, $column, array $rules)
+    {
+        if (!$rules || !DB::tableExist($table) || !DB::fieldExist($table, $column)) {
+            return;
+        }
+
+        $prefix = 'UPDATE ' . DB::tableName($table) . ' SET `' . $column . '` = ';
+        $cases = array();
+        $conditions = array();
+        $fallback = array();
+        foreach ($rules as $rule) {
+            $where = $this->swapValueCondition($column, $rule[0], isset($rule[2]) ? $rule[2] : '');
+            $value = "'" . DB::escapeString($rule[1]) . "'";
+            $cases[] = 'WHEN ' . $where . ' THEN ' . $value;
+            $conditions[] = '(' . $where . ')';
+            $fallback[] = $prefix . $value . ' WHERE ' . $where;
+        }
+        $this->exec($prefix . 'CASE ' . implode(' ', $cases) . ' ELSE `' . $column . '` END WHERE '
+            . implode(' OR ', $conditions), $fallback);
+    }
+
+    /**
+     * 生成值替换的匹配条件。
+     *
+     * @param string $column 列名
+     * @param string $from 旧值
+     * @param string $extraWhere 附加 WHERE 片段
+     * @return string SQL 条件
+     */
+    private function swapValueCondition($column, $from, $extraWhere)
+    {
         $where = "`" . $column . "` = '" . DB::escapeString($from) . "'";
         $extraWhere = trim((string) $extraWhere);
         if ($extraWhere !== '') {
             $extraWhere = preg_replace('/^\s*AND\s+/i', '', $extraWhere);
             $where .= ' AND ' . $extraWhere;
         }
-        $this->exec("UPDATE " . DB::tableName($table) . " SET `" . $column . "` = '" . DB::escapeString($to) . "' WHERE " . $where);
+        return $where;
     }
 
     /**

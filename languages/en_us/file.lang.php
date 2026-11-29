@@ -23,6 +23,7 @@ $_LANG['file_type_invalid'] = 'This upload type is not supported.';
 $_LANG['file_draft_invalid'] = 'The upload credential has expired. Please refresh the page and try again.';
 $_LANG['file_choose_required'] = 'Please select a file to upload.';
 $_LANG['file_limit_exceeded'] = 'The upload limit has been exceeded.';
+$_LANG['file_upload_pending'] = 'Please wait for file operations to finish before submitting.';
 $_LANG['file_ext_not_allowed'] = 'This file type is not supported.';
 $_LANG['file_too_large'] = 'The file size exceeds the limit.';
 

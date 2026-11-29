@@ -64,6 +64,7 @@ class PageService extends BaseService
         $page = language()->langBox($page, 'page', 'name, content, keywords, description');
         MetadataValues::decorateRow('page', $page);
         $page['content'] = $this->markdown->toHtml($page['content']);
+        $page['attach_list'] = attachment()->attachList('page', $id, 'attach', true);
 
         // 顶级单页（侧栏/面包屑）
         $topId = (isset($page['parent_id']) && (int) $page['parent_id'] === 0) ? $id : (int) $page['parent_id'];
@@ -114,6 +115,7 @@ class PageService extends BaseService
         $page = language()->langBox($page, 'page', 'name, content, keywords, description');
         MetadataValues::decorateRow('page', $page);
         $page['content'] = $this->markdown->toHtml($page['content']);
+        $page['attach_list'] = attachment()->attachList('page', $id, 'attach', true);
 
         $title = isset($page['name']) ? $page['name'] : '';
 

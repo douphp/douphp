@@ -23,6 +23,7 @@ $_LANG['file_type_invalid'] = '不支援的上傳類型';
 $_LANG['file_draft_invalid'] = '上傳憑證已失效，請重新整理頁面後重試';
 $_LANG['file_choose_required'] = '請選擇要上傳的檔案';
 $_LANG['file_limit_exceeded'] = '上傳數量超出限制';
+$_LANG['file_upload_pending'] = '檔案正在處理，請稍候再送出。';
 $_LANG['file_ext_not_allowed'] = '不支援的檔案類型';
 $_LANG['file_too_large'] = '檔案大小超出限制';
 

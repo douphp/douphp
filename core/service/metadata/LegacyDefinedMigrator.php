@@ -313,7 +313,15 @@ class LegacyDefinedMigrator
             return;
         }
 
+        $packet = (int) DB::getOne('SELECT @@max_allowed_packet');
+        $limit = $packet > 0 ? min(524288, $packet - 1024) : 524288;
+        $batch = array();
+        $bytes = 128 + strlen(DB::tableName($table));
+        $fixedBytes = $bytes;
         $query = DB::query("SELECT `id`, `defined`, `metadata` FROM " . DB::tableName($table) . " WHERE `defined` <> ''");
+        if ($query === false) {
+            throw new \RuntimeException('扩展字段未迁移：读取 ' . $table . ' 表失败（' . DB::getLastError() . '）。');
+        }
         while ($row = DB::fetchArray($query)) {
             $values = array();
             foreach (self::parsePairs($row['defined']) as $pair) {
@@ -342,13 +350,49 @@ class LegacyDefinedMigrator
             if ($json === '') {
                 continue;
             }
-            if (DB::query("UPDATE " . DB::tableName($table) . " SET `metadata` = '" . DB::escapeString($json)
-                . "' WHERE `id` = '" . (int) $row['id'] . "'") === false) {
-                throw new \RuntimeException('扩展字段未迁移：写入 ' . $table . ' 表的 metadata 失败（'
-                    . DB::getLastError() . '），请检查数据库结构与权限后重试。');
+            $id = (int) $row['id'];
+            $value = "'" . DB::escapeString($json) . "'";
+            $size = strlen($value) + 2 * strlen((string) $id) + 16;
+            if ($batch && (count($batch) >= 300 || $bytes + $size > $limit)) {
+                self::writeValues($table, $batch, $stats);
+                $batch = array();
+                $bytes = $fixedBytes;
             }
-            $stats['rows']++;
+            $batch[$id] = $value;
+            $bytes += $size;
         }
+        if ($batch) {
+            self::writeValues($table, $batch, $stats);
+        }
+    }
+
+    /**
+     * 写入一批已合并的扩展字段值。
+     *
+     * @param string $table 表名
+     * @param array $batch 主键对应的已转义 JSON 字面量
+     * @param array $stats 迁移统计
+     * @return void
+     */
+    private static function writeValues($table, array $batch, array &$stats)
+    {
+        $prefix = 'UPDATE ' . DB::tableName($table) . ' SET `metadata` = ';
+        if (count($batch) === 1) {
+            $id = key($batch);
+            $sql = $prefix . $batch[$id] . " WHERE `id` = '" . $id . "'";
+        } else {
+            $cases = array();
+            foreach ($batch as $id => $value) {
+                $cases[] = 'WHEN ' . $id . ' THEN ' . $value;
+            }
+            $sql = $prefix . 'CASE `id` ' . implode(' ', $cases) . ' ELSE `metadata` END WHERE `id` IN ('
+                . implode(',', array_keys($batch)) . ')';
+        }
+        if (DB::query($sql) === false) {
+            throw new \RuntimeException('扩展字段未迁移：写入 ' . $table . ' 表的 metadata 失败（'
+                . DB::getLastError() . '），请检查数据库结构与权限后重试。');
+        }
+        $stats['rows'] += count($batch);
     }
 
     /**

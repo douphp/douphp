@@ -789,19 +789,23 @@ class SnapshotService
     }
 
     /**
-     * storage/snapshot 目录防护（镜像根 .htaccess 的 <FilesMatch> + Order/Deny 风格）。
+     * storage/snapshot 目录防护（与根 .htaccess 的 <FilesMatch> 保持同一套 Apache 2.2/2.4 兼容写法）。
      *
      * @return string
      */
     protected function htaccessSource()
     {
         return "<FilesMatch \"\\.(token|json|sql|zip)$\">\n"
-            . "    # Apache 2.4以下\n"
-            . "    Order Deny,Allow\n"
-            . "    Deny from all\n"
+            . "    # Apache 2.4 及以上（无 mod_access_compat 也生效）\n"
+            . "    <IfModule mod_authz_core.c>\n"
+            . "        Require all denied\n"
+            . "    </IfModule>\n"
             . "\n"
-            . "    # Apache 2.4以上\n"
-            . "    # Require all denied\n"
+            . "    # Apache 2.2 及未启用 mod_authz_core 的环境\n"
+            . "    <IfModule !mod_authz_core.c>\n"
+            . "        Order Deny,Allow\n"
+            . "        Deny from all\n"
+            . "    </IfModule>\n"
             . "</FilesMatch>\n";
     }
 

@@ -103,11 +103,11 @@
           <select name="{$field.slug}[district]" class="select" data-part="district"></select>
          </div>
          <!-- {elseif $field.type eq 'image'} -->
-         {include file="inc/file_image.tpl" module="form" prefix=$field.target type="main" item_id="" draft_token=$draft_token list_html="" extensions=$field.extensions max_size=$field.max_size img_width=0}
+         {include file="inc/file_image.tpl" module="form" target=$field.target item_id="" draft_token=$draft_token list_html="" extensions=$field.extensions max_size=$field.max_size img_width=0}
          <!-- {elseif $field.type eq 'gallery'} -->
-         {include file="inc/file_gallery.tpl" module="form" prefix=$field.target type="gallery" item_id="" draft_token=$draft_token list_html="" extensions=$field.extensions max_size=$field.max_size img_width=0}
+         {include file="inc/file_upload.tpl" variant="gallery" module="form" target=$field.target item_id="" draft_token=$draft_token list_html="" extensions=$field.extensions max_size=$field.max_size img_width=0 max_count=$field.limit}
          <!-- {elseif $field.type eq 'file'} -->
-         {include file="inc/file_attachment.tpl" module="form" prefix=$field.target type="attach" item_id="" draft_token=$draft_token list_html="" extensions=$field.extensions max_size=$field.max_size img_width=0}
+         {include file="inc/file_upload.tpl" variant="attachment" module="form" target=$field.target item_id="" draft_token=$draft_token list_html="" extensions=$field.extensions max_size=$field.max_size img_width=0 max_count=$field.limit}
          <!-- {else} -->
          <input type="text" name="{$field.slug}" class="input" placeholder="{$field.placeholder}" value="{$field.default}" />
          <!-- {/if} -->

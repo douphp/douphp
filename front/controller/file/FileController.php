@@ -58,10 +58,16 @@ class FileController extends BaseController
             return ApiResponse::error(ApiCodes::AUTH_REQUIRED, lang('file_login_required'), array(), 401);
         }
 
+        $target = (string) $request->basicString('target');
+        if ($target === '') {
+            // 兼容旧主题脚本仍发送 prefix 的场景
+            $target = (string) $request->basicString('prefix');
+        }
+
         try {
             $html = $this->fileService->upload(
                 $request->basicString('module'),
-                $request->basicString('prefix'),
+                $target,
                 $request->enum('type', array('main', 'gallery', 'attach'), ''),
                 (string) $request->input('item_id', ''),
                 (string) $request->post('draft_token', ''),
@@ -92,11 +98,18 @@ class FileController extends BaseController
             return ApiResponse::error(ApiCodes::AUTH_REQUIRED, lang('file_login_required'), array(), 401);
         }
 
+        $target = (string) $request->basicString('target');
+        if ($target === '') {
+            // 兼容旧主题脚本仍发送 prefix 的场景
+            $target = (string) $request->basicString('prefix');
+        }
+
         try {
             $html = $this->fileService->delete(
                 (string) $request->input('number', ''),
-                $request->basicString('prefix'),
-                $userId
+                $target,
+                $userId,
+                (string) $request->post('draft_token', '')
             );
         } catch (DomainException $e) {
             return ApiResponse::error(ApiCodes::BUSINESS_RULE_VIOLATION, $e->getMessage(), array(), 422);

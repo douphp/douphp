@@ -9,36 +9,35 @@
  *   douFileBox.destroy(container, no)  删除指定编号并回填列表
  *   douFileBox.abort(container)        中止该容器正在进行的上传
  *
- * 容器协议（全部落在 `#{prefix}File` 上，结构见 inc/file_image.tpl 等片段）：
+ * 容器协议（全部落在 data-file-* 属性上，结构见 inc/file_image.tpl 等片段）：
  *   data-file-type        main | gallery | attach
- *   data-file-prefix      DOM 前缀，派生 #{prefix}List 列表节点
+ *   data-file-target      上传通道名；同页唯一，用于 {target}_file[] 字段名与上传 target
  *   data-file-module      落盘模块名
  *   data-file-item-id     编辑场景业务主键；空串即草稿
  *   data-file-draft-token 页面全局草稿 token
  *   data-file-extensions  允许扩展名（逗号分隔，空串走平台基线）
  *   data-file-max-size    单文件上限 KB（0 走平台基线）
  *   data-file-img-width   图片最大宽度（0 不缩放）
+ *   data-file-accept      文件选择器 accept（空串按 data-file-extensions 派生）
+ *   data-file-max-count   最多文件数（0 / 空 = 不限）
  *
  * 删除按钮协议（由服务端渲染，见 GalleryQuery / FileService）：
- *   data-file-del + data-number（`data-list` 仅供自描述，刷新目标按容器 prefix 派生）
+ *   data-file-del + data-number（`data-list` 仅供自描述，刷新目标按容器 target 在内部找
+ *   `[data-file-role="list"]`；旧模板的 data-file-prefix 仅作兼容兜底）
  *
  * 分层：
- *   Transport  XMLHttpRequest + FormData，支持进度 / abort / timeout / 重试一次
- *   Queue      并发 2、保持选择顺序、单个文件独立请求（一张失败不影响其余）
+ *   Transport  XMLHttpRequest + FormData，支持进度 / abort / timeout
+ *   Queue      同一容器内上传与删除按顺序执行，一张失败不影响其余
  *   Events     容器上派发 file:queued / uploading / progress / done / error / all-done，
- *              页面级派发 dou.file.changed（detail: prefix / module / type / action）
+ *              页面级派发 dou.file.changed（detail: target / module / type / action）
  *   Renderer   服务端返回整表 HTML 后替换列表；失败信息以 .file-error 追加到容器末尾（落在上传区下方）
+ *   Forms      容器存在待处理请求时，暂缓所在表单的提交
  *
  * 与后台 admin/view/js/file.uploader.js 是两份独立实现，只共享上面的协议，
  * 不共享代码、不共享资源；主题之间也不允许互相依赖。
  */
 (function (window, document) {
     'use strict';
-
-    /** 同时进行的上传请求数 */
-    var CONCURRENCY = 2;
-    /** 单个文件失败后的重试次数（网络层失败才重试，业务拒绝不重试） */
-    var MAX_RETRY = 1;
 
     /* ------------------------------------------------------------------
      * 小工具
@@ -51,6 +50,13 @@
         var value = el.getAttribute(name);
 
         return value === null || value === '' ? fallback : value;
+    }
+
+    /**
+     * 上传通道名：新模板读 data-file-target，旧模板回退 data-file-prefix。
+     */
+    function targetOf(container) {
+        return attr(container, 'data-file-target', '') || attr(container, 'data-file-prefix', '');
     }
 
     function matches(el, selector) {
@@ -71,13 +77,14 @@
     }
 
     function pageToken() {
-        var input = document.querySelector('input[name="token"]');
-        if (input && input.value) {
-            return input.value;
-        }
         var meta = document.querySelector('meta[name="csrf-token"]');
+        var token = attr(meta, 'content', '');
+        if (token) {
+            return token;
+        }
+        var input = document.querySelector('input[name="token"]');
 
-        return meta ? meta.getAttribute('content') || '' : '';
+        return input ? input.value || '' : '';
     }
 
     function emit(el, name, detail) {
@@ -97,7 +104,7 @@
 
     function changed(container, action) {
         emit(document, 'dou.file.changed', {
-            prefix: attr(container, 'data-file-prefix', ''),
+            target: targetOf(container),
             module: attr(container, 'data-file-module', ''),
             type: attr(container, 'data-file-type', ''),
             action: action
@@ -108,23 +115,24 @@
      * 失败文案：422 是 ApiResponse 的 JSON envelope，直接取 message；
      * 其余（413 / 500 错误页）剥标签截断，保证不把整页 HTML 塞进列表。
      */
-    function errorText(xhr) {
-        if (xhr && typeof xhr.responseText === 'string' && xhr.responseText !== '') {
+    function errorText(body) {
+        if (body) {
             try {
-                var json = JSON.parse(xhr.responseText);
+                var json = JSON.parse(body);
                 if (json && json.message) {
                     return String(json.message);
                 }
             } catch (e) {
                 // 不是 JSON，走下面的剥标签分支
             }
-            var plain = xhr.responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+            var heading = body.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
+            var plain = (heading ? heading[1] : body).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
             if (plain) {
                 return plain.slice(0, 100);
             }
         }
 
-        return typeof window.lang === 'function' ? window.lang('upload_failed') : '上传失败';
+        return typeof window.lang === 'function' ? window.lang('upload_failed', '上传失败') : '上传失败';
     }
 
     /* ------------------------------------------------------------------
@@ -133,55 +141,23 @@
 
     function send(options, handlers) {
         var xhr = new window.XMLHttpRequest();
-        var retries = 0;
-
-        function fire(name, event) {
-            if (typeof handlers[name] === 'function') {
-                handlers[name](event);
+        xhr.open('POST', options.url, true);
+        xhr.timeout = options.timeout || 120000;
+        if (handlers.progress) {
+            xhr.upload.onprogress = handlers.progress;
+        }
+        xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                handlers.done(xhr.responseText);
+            } else {
+                handlers.error(errorText(xhr.responseText));
             }
-        }
-
-        function post() {
-            xhr.open('POST', options.url, true);
-            xhr.timeout = options.timeout || 120000;
-
-            xhr.upload.onprogress = function (event) {
-                if (event.lengthComputable) {
-                    fire('progress', { loaded: event.loaded, total: event.total, ratio: event.loaded / event.total });
-                }
-            };
-            xhr.onload = function () {
-                // 2xx 且响应体非空才视为成功：入口对 AJAX 异常可能回 200 整页提示，
-                // 这里不做结构判断，交给 Renderer 决定是替换列表还是投递错误
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    fire('done', xhr.responseText);
-                    return;
-                }
-                if (xhr.status >= 500 && retries < MAX_RETRY) {
-                    retries++;
-                    post();
-                    return;
-                }
-                fire('error', errorText(xhr));
-            };
-            xhr.onerror = function () {
-                if (retries < MAX_RETRY) {
-                    retries++;
-                    post();
-                    return;
-                }
-                fire('error', errorText(null));
-            };
-            xhr.ontimeout = function () {
-                fire('error', errorText(null));
-            };
-            xhr.onabort = function () {
-                fire('abort', null);
-            };
-            xhr.send(options.body);
-        }
-
-        post();
+        };
+        xhr.onerror = xhr.ontimeout = function () {
+            handlers.error(errorText(''));
+        };
+        xhr.onabort = handlers.abort;
+        xhr.send(options.body);
 
         return xhr;
     }
@@ -191,29 +167,30 @@
      * ------------------------------------------------------------------ */
 
     function listOf(container) {
-        var prefix = attr(container, 'data-file-prefix', '');
-        var el = prefix === '' ? null : document.getElementById(prefix + 'List');
-        if (el) {
-            return el;
-        }
-
-        return container.querySelector('.fileList') || container.querySelector('.file-list');
+        return container.querySelector('[data-file-role="list"]')
+            || container.querySelector('.fileList')
+            || container.querySelector('.file-list');
     }
 
-    function render(container, html) {
-        // 整页 HTML 说明入口走的是 DomainException 的提示页（如上传超限），不能塞进列表
-        if (/<html[\s>]|<!DOCTYPE/i.test(html)) {
-            var match = String(html).match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
-            var text = match ? match[1].replace(/<[^>]*>/g, '').replace(/^\s+|\s+$/g, '') : '';
-
-            return text || (typeof window.lang === 'function' ? window.lang('upload_failed') : '上传失败');
+    function render(container, html, allowEmpty) {
+        var list = listOf(container);
+        var body = String(html || '').trim();
+        if (!list || (!body && !allowEmpty) || (body && !/^<li[\s>]/i.test(body))) {
+            return errorText(body);
         }
 
-        var list = listOf(container);
-        if (list) {
-            list.innerHTML = html;
-            // 列表重建即旧提示失效（与原「错误行为列表首行、随列表重建消失」等价）
-            clearError(container);
+        var rows = document.createElement('ul');
+        rows.innerHTML = body;
+        for (var node = rows.firstChild; node; node = node.nextSibling) {
+            var otherTag = node.nodeType === 1 && node.tagName !== 'LI';
+            var textNode = node.nodeType === 3 && node.nodeValue.trim();
+            if (otherTag || textNode) {
+                return errorText(body);
+            }
+        }
+        list.textContent = '';
+        while (rows.firstChild) {
+            list.appendChild(rows.firstChild);
         }
 
         return '';
@@ -244,7 +221,7 @@
             return;
         }
 
-        // 同一原因并发失败时只留一条，避免叠成重复行
+        // 同一批文件重复失败时只显示一条相同提示
         var tips = container.querySelectorAll('.file-error');
         for (var i = 0; i < tips.length; i++) {
             if (tips[i].textContent === text) {
@@ -259,6 +236,7 @@
     }
 
     function setBusy(container, busy) {
+        container.setAttribute('aria-busy', busy ? 'true' : 'false');
         var status = container.querySelector('.fileStatus') || container.querySelector('.file-status');
         var button = container.querySelector('.btnFile') || container.querySelector('.btn-file');
         if (status) {
@@ -286,21 +264,27 @@
         return window.route('file.box', {}, {
             query: {
                 module: attr(container, 'data-file-module', ''),
-                prefix: attr(container, 'data-file-prefix', '')
+                target: targetOf(container)
             }
         });
     }
 
     function formDataOf(container, item) {
-        var prefix = attr(container, 'data-file-prefix', '');
+        var target = targetOf(container);
         var body = new window.FormData();
+        body.append('token', pageToken());
+        body.append('draft_token', attr(container, 'data-file-draft-token', ''));
+        if (item.number) {
+            body.append('number', item.number);
+            body.append('target', target);
 
-        // 字段名必须与 UploadedFile::allFromGlobals($prefix . '_file') 对齐
-        body.append(prefix + '_file[]', item.file, item.name);
+            return body;
+        }
+
+        // 字段名必须与 UploadedFile::allFromGlobals($target . '_file') 对齐
+        body.append(target + '_file[]', item.file, item.name);
         body.append('type', attr(container, 'data-file-type', ''));
         body.append('item_id', attr(container, 'data-file-item-id', ''));
-        body.append('draft_token', attr(container, 'data-file-draft-token', ''));
-        body.append('token', pageToken());
         body.append('img_width', attr(container, 'data-file-img-width', ''));
         body.append('extensions', attr(container, 'data-file-extensions', ''));
         body.append('max_size', attr(container, 'data-file-max-size', ''));
@@ -310,7 +294,7 @@
 
     function stateOf(container) {
         if (!container.__douFileBox) {
-            container.__douFileBox = { queue: [], running: 0, xhrs: [], aborted: false };
+            container.__douFileBox = { queue: [], active: null };
         }
 
         return container.__douFileBox;
@@ -318,74 +302,70 @@
 
     function pump(container) {
         var state = stateOf(container);
-        if (state.aborted) {
+        if (state.active) {
             return;
         }
 
-        while (state.running < CONCURRENCY && state.queue.length) {
-            uploadOne(container, state.queue.shift());
-        }
-
-        if (state.running === 0 && state.queue.length === 0) {
+        var item = state.queue.shift();
+        if (!item) {
             setBusy(container, false);
             emit(container, 'file:all-done', {});
+            return;
         }
-    }
-
-    function uploadOne(container, item) {
-        var state = stateOf(container);
-        state.running++;
+        state.active = item;
         setBusy(container, true);
-        emit(container, 'file:uploading', { name: item.name });
+        var uploading = !!item.file;
 
-        var xhr = null;
+        function next() {
+            state.active = null;
+            pump(container);
+        }
 
-        // 请求结束后必须从 xhrs 里摘掉：否则长时间不刷新的页面会一直持有已完成的 XHR 与响应体
-        function release() {
-            for (var i = 0; i < state.xhrs.length; i++) {
-                if (state.xhrs[i] === xhr) {
-                    state.xhrs.splice(i, 1);
+        function fail(message) {
+            showError(container, message);
+            if (uploading) {
+                emit(container, 'file:error', { name: item.name, message: message });
+            }
+            next();
+        }
+
+        var handlers = {
+            done: function (html) {
+                var message = render(container, html, !uploading);
+                if (message) {
+                    fail(message);
                     return;
                 }
-            }
+                if (uploading) {
+                    emit(container, 'file:done', { name: item.name });
+                }
+                changed(container, uploading ? 'upload' : 'destroy');
+                next();
+            },
+            error: fail,
+            abort: next
+        };
+        if (uploading) {
+            handlers.progress = function (event) {
+                if (event.lengthComputable) {
+                    setProgress(container, event.loaded / event.total);
+                    emit(container, 'file:progress', { name: item.name, loaded: event.loaded, total: event.total });
+                }
+            };
         }
 
-        xhr = send({
-            url: urlOf(container),
-            body: formDataOf(container, item)
-        }, {
-            progress: function (event) {
-                setProgress(container, event.ratio);
-                emit(container, 'file:progress', { name: item.name, loaded: event.loaded, total: event.total });
-            },
-            done: function (html) {
-                state.running--;
-                release();
-                var message = render(container, html);
-                if (message) {
-                    showError(container, message);
-                    emit(container, 'file:error', { name: item.name, message: message });
-                } else {
-                    emit(container, 'file:done', { name: item.name });
-                    changed(container, 'upload');
-                }
-                pump(container);
-            },
-            error: function (message) {
-                state.running--;
-                release();
-                showError(container, message);
-                emit(container, 'file:error', { name: item.name, message: message });
-                pump(container);
-            },
-            abort: function () {
-                state.running--;
-                release();
-                pump(container);
-            }
-        });
-
-        state.xhrs.push(xhr);
+        try {
+            item.xhr = send({
+                url: uploading ? urlOf(container) : window.route('file.destroy'),
+                body: formDataOf(container, item)
+            }, handlers);
+        } catch (e) {
+            fail(errorText(''));
+            return;
+        }
+        if (uploading) {
+            emit(container, 'file:uploading', { name: item.name });
+        }
     }
 
     function enqueue(container, items) {
@@ -393,10 +373,10 @@
             return;
         }
         var state = stateOf(container);
-        state.aborted = false;
         for (var i = 0; i < items.length; i++) {
             state.queue.push(items[i]);
         }
+        setBusy(container, true);
         emit(container, 'file:queued', { count: items.length });
         pump(container);
     }
@@ -435,6 +415,26 @@
         input.style.height = '1px';
         input.style.opacity = '0';
         input.style.pointerEvents = 'none';
+
+        var accept = attr(container, 'data-file-accept', '');
+        if (!accept) {
+            var extensions = attr(container, 'data-file-extensions', '');
+            if (extensions) {
+                var acceptList = [];
+                var extParts = extensions.split(',');
+                for (var e = 0; e < extParts.length; e++) {
+                    var ext = extParts[e].replace(/^\s+|\s+$/g, '').replace(/^\./, '');
+                    if (ext) {
+                        acceptList.push('.' + ext);
+                    }
+                }
+                accept = acceptList.join(',');
+            }
+        }
+        if (accept) {
+            input.setAttribute('accept', accept);
+        }
+
         container.appendChild(input);
 
         input.addEventListener('change', function () {
@@ -448,6 +448,10 @@
                 return;
             }
 
+            var state = stateOf(container);
+            if (!state.active && !state.queue.length) {
+                clearError(container);
+            }
             var accepted = [];
             for (var n = 0; n < files.length; n++) {
                 if (!tooLarge(container, files[n])) {
@@ -456,6 +460,30 @@
             }
             if (!accepted.length) {
                 return;
+            }
+
+            var maxCount = parseInt(attr(container, 'data-file-max-count', '0'), 10);
+            if (maxCount > 0) {
+                var limitMessage = typeof window.lang === 'function'
+                    ? window.lang('file_limit_exceeded', '上传数量超出限制')
+                    : '上传数量超出限制';
+                var list = listOf(container);
+                var existing = list ? list.children.length : 0;
+                var pending = state.active && state.active.file ? 1 : 0;
+                for (var j = 0; j < state.queue.length; j++) {
+                    if (state.queue[j].file) {
+                        pending++;
+                    }
+                }
+                var remaining = maxCount - existing - pending;
+                if (remaining <= 0) {
+                    showError(container, limitMessage);
+                    return;
+                }
+                if (accepted.length > remaining) {
+                    accepted = accepted.slice(0, remaining);
+                    showError(container, limitMessage);
+                }
             }
 
             var plain = [];
@@ -519,32 +547,22 @@
                 return;
             }
 
-            var body = new window.FormData();
-            body.append('number', number);
-            body.append('prefix', attr(container, 'data-file-prefix', ''));
-            body.append('token', pageToken());
-
-            send({
-                url: window.route('file.destroy'),
-                body: body
-            }, {
-                done: function (html) {
-                    var message = render(container, html);
-                    if (message) {
-                        showError(container, message);
-                        return;
-                    }
-                    changed(container, 'destroy');
-                },
-                error: function (message) {
-                    showError(container, message);
-                },
-                abort: function () {}
-            });
+            var state = stateOf(container);
+            if (state.active && state.active.number === number) {
+                return;
+            }
+            if (state.queue.some(function (item) { return item.number === number; })) {
+                return;
+            }
+            if (!state.active && !state.queue.length) {
+                clearError(container);
+            }
+            state.queue.push({ number: number });
+            pump(container);
         },
 
         /**
-         * 中止该容器所有在途请求并清空队列。
+         * 中止当前上传，移除等待上传的文件。
          *
          * @param {Element} container
          */
@@ -553,27 +571,19 @@
                 return;
             }
             var state = stateOf(container);
-            state.aborted = true;
-            state.queue.length = 0;
-            // 先取快照再清空：abort 会同步触发 onabort，回调里的 release() 会对同一个数组做 splice
-            var pending = state.xhrs.slice();
-            state.xhrs.length = 0;
-            for (var i = 0; i < pending.length; i++) {
-                try {
-                    pending[i].abort();
-                } catch (e) {
-                    // 已结束的请求 abort 会抛，忽略
-                }
+            state.queue = state.queue.filter(function (item) { return !item.file; });
+            if (state.active && state.active.file) {
+                state.active.xhr.abort();
+            } else if (!state.active) {
+                pump(container);
             }
-            state.running = 0;
-            setBusy(container, false);
         }
     };
 
     window.douFileBox = douFileBox;
 
     /* ------------------------------------------------------------------
-     * 全局事件委托：只用一次 document 监听，覆盖后续动态插入的容器
+     * 全局事件委托，覆盖后续动态插入的容器
      * ------------------------------------------------------------------ */
 
     document.addEventListener('click', function (event) {
@@ -603,6 +613,16 @@
         }
         douFileBox.destroy(container, number);
     });
+
+    document.addEventListener('submit', function (event) {
+        if (!event.target.querySelector('[data-file-type][aria-busy="true"]')) {
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var message = '文件正在处理，请稍候再提交。';
+        window.alert(typeof window.lang === 'function' ? window.lang('file_upload_pending', message) : message);
+    }, true);
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () {

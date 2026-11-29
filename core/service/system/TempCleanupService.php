@@ -96,6 +96,7 @@ class TempCleanupService
             $now = time();
             $this->cleanDirectory('tmp', 'snapshot', 86400, $now, $result);
             $this->cleanDirectory('tmp/aigc', 'aigc', 86400, $now, $result);
+            $this->cleanDirectory('tmp/attachment-upload', 'attachment', 86400, $now, $result);
             $this->cleanDirectory('tmp/aop/logs', 'log', 30 * 86400, $now, $result);
             foreach (array('throttle', 'open', 'geo') as $name) {
                 $dir = $stateDir . '/' . $name;
@@ -196,13 +197,15 @@ class TempCleanupService
                 continue;
             }
             $file = $dir . '/' . $name;
-            if ($type === 'snapshot' && in_array($name, array('aop', 'aigc'), true)
+            if ($type === 'snapshot' && in_array($name, array('aop', 'aigc', 'attachment-upload'), true)
                 && $this->isRealDirectory($file)) {
                 continue;
             }
             $matched = false;
             if ($type === 'snapshot') {
                 $matched = preg_match('/^snapshot-(system|module|theme|plugin)-[A-Za-z0-9_\-]{1,60}-\d{14}(?:-[a-f0-9]{16})?\.zip$/D', $name);
+            } elseif ($type === 'attachment') {
+                $matched = preg_match('/^[a-f0-9]{64}\.(?:[0-9]+\.part|lock|assembled)$/D', $name);
             } elseif ($type === 'aigc') {
                 $matched = preg_match('/^(ppt_\d{14}_[a-f0-9]{8}\.pptx|xlsx_\d{14}_[a-f0-9]{8}\.xlsx)$/D', $name);
             } else {

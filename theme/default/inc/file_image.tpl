@@ -2,7 +2,7 @@
  +----------------------------------------------------------
  * file 模块 · 单图上传片段（通用能力，不归属任何业务模块）
  *
- * 用法：include file="inc/file_image.tpl" 具名传参，入参同 inc/file_gallery.tpl
+ * 用法：include file="inc/file_image.tpl" 具名传参，入参同 inc/file_upload.tpl（target 必填）
  * 单图语义：服务端在写入前清空该字段的既有文件，重复上传即替换；
  *           因此文件选择器不带 multiple。
  *
@@ -12,9 +12,9 @@
  +----------------------------------------------------------
 -->
 {if $dou.auth.is_login}
-<div id="{$prefix}File" class="fileBox"
+<div class="fileBox"
  data-file-type="main"
- data-file-prefix="{$prefix}"
+ data-file-target="{$target}"
  data-file-module="{$module}"
  data-file-item-id="{$item_id}"
  data-file-draft-token="{$draft_token}"
@@ -25,7 +25,7 @@
   <li class="btnFile" data-file-pick>{$lang.btn_upload}</li>
   <li class="fileStatus" style="display:none"><img src="images/loader.gif" alt="uploading" /></li>
  </ul>
- <ul id="{$prefix}List" class="fileList">{$list_html nofilter}</ul>
+ <ul class="fileList" data-file-role="list">{$list_html nofilter}</ul>
 </div>
 {else}
 <p class="cueGray">{$lang.file_login_required} <a href="{url link='user.login'}">{$lang.user_login_nav}</a></p>

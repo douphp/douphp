@@ -720,7 +720,16 @@ $_LANG['file_bigfile_btn'] = '上傳檔案';
 $_LANG['file_insert_media'] = '插入音影片';
 $_LANG['file_remote_image_local'] = '遠端圖片本地化';
 $_LANG['attach_download'] = '附件下載';
-$_LANG['attach_cue'] = '支援 pdf/doc/xls/ppt/txt/csv/zip/rar/7z，單個檔案不超過 20MB';
+$_LANG['attach_cue'] = '支援 pdf/doc/xls/ppt/txt/csv/zip/rar/7z，單個檔案不超過 2 GiB';
+$_LANG['single_attachment_local'] = '站內檔案';
+$_LANG['single_attachment_remote'] = '外部連結';
+$_LANG['single_attachment_priority'] = '外部連結優先，清空後使用站內檔案。';
+$_LANG['single_attachment_url_invalid'] = '請輸入完整的 HTTP 或 HTTPS 檔案網址。';
+$_LANG['single_attachment_expired'] = '檔案表單已過期，請重新開啟。';
+$_LANG['single_attachment_conflict'] = '檔案已更新，請重新開啟後再儲存。';
+$_LANG['attachment_chunk_failed'] = '附件上傳失敗，請重試。';
+$_LANG['attachment_chunk_missing'] = '附件分片未收齊，請重新上傳。';
+$_LANG['attachment_upload_pending'] = '請等待文件操作完成後再提交。';
 
 // 圖片裁剪
 $_LANG['crop_title'] = '圖片裁剪';

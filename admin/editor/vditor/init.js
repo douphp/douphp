@@ -18,7 +18,7 @@ $(function() {
           e.stopPropagation(); // 阻止事件冒泡，防止 Vditor 捕获
 
           const $form = $(this).closest('form');
-          if ($form.length) {
+          if ($form.length && (!window.douFileUploader || window.douFileUploader.allowSubmit($form[0]))) {
               $form.submit();
           }
       }

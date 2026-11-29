@@ -216,7 +216,7 @@
       <div class="form-item">
        <div class="form-label">{$lang.product_gallery}</div>
        <div class="input-block">
-        {include file="inc/file_gallery.tpl" type="gallery" list_html=$product.img_list_html}
+        {include file="inc/file_upload.tpl" variant="gallery" target="gallery" module=$cur item_id=$item_id draft_token=$draft_token crop_ratio=$setting.theme.product_img_crop accept="image/*" max_count=20 list_html=$product.img_list_html}
        </div>
       </div>
       <!-- {if $features.attribute} -->
@@ -283,7 +283,7 @@
       <div class="form-item">
        <div class="form-label">{$lang.attach_download}</div>
        <div class="input-block">
-        {include file="inc/file_attachment.tpl" list_html=$product.attach_list_html}
+        {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$product.attach_list_html}
         <p class="cue">{$lang.attach_cue}</p>
        </div>
       </div>

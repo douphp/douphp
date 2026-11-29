@@ -30,6 +30,16 @@
      <div id="page">
       <h1>{$page.name}</h1>
       <div class="content{if $editor_mode} visualize-box{/if}"> {$page.content nofilter} </div>
+      <!-- {if $page.attach_list} -->
+      <div class="attach mt-3">
+       <h3>{$lang.attach_download}</h3>
+       <ul>
+        <!-- {foreach from=$page.attach_list item=attach} -->
+        <li><a href="{$attach.file|escape}" download="{$attach.name|escape}"><i class="bi {$attach.icon}"></i> {$attach.name|escape} <small>{$attach.size_format}</small></a></li>
+        <!-- {/foreach} -->
+       </ul>
+      </div>
+      <!-- {/if} -->
      </div>
     </div>
    </div>

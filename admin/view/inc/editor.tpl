@@ -23,7 +23,7 @@
    <!-- {if $hide_upload neq 1} -->
    <div id="{$name}File" class="editor-btn"
     data-file-type="content"
-    data-file-prefix="{$name}"
+    data-file-target="{$name}"
     data-file-module="{$cur}"
     data-file-item-id="{$item_id}"
     data-file-draft-token="{$draft_token}"

@@ -1,5 +1,5 @@
 /**
- * 文件上传 / 删除 —— user/filebox、user/filedel。
+ * 相册文件上传与删除，兼容会员与评论接口。
  *
  * 需登录：先 authStore.ensureLogin()（未登录自动跳登录页），登录后再执行。
  * wx.uploadFile 返回字符串，需手动解析信封。
@@ -8,78 +8,128 @@
 import { http, ApiError } from './http.js'
 import { route } from '../utils/route.js'
 import { authStore } from '../stores/auth.js'
+import { douMsg } from '../utils/ui.js'
 
-export interface FileboxDataset {
-  type: string
+interface FileboxDataset {
+  type?: string
   module: string
   item_id?: string | number
   folder?: string
   draft_token?: string
 }
 
-type ImgList = any[]
-type ImgListCallback = (imgList: ImgList) => void
+interface GalleryPage {
+  data: Record<string, any>
+  setData(data: Record<string, unknown>): void
+}
 
-/** 选图并上传到 user/filebox，回调返回 img_list */
-export function filebox(params: { dataset: FileboxDataset }, callback: ImgListCallback): void {
-  authStore.ensureLogin().then((ok) => {
-    if (!ok) {
+interface GalleryImage {
+  number: string
+  file: string
+}
+
+interface GalleryResponse {
+  img_list?: GalleryImage[]
+  html_file_list?: GalleryImage[]
+}
+
+const GALLERY_LIMIT = 3
+
+function updateGalleryList(page: GalleryPage, data: GalleryResponse, isComment: boolean): void {
+  const list = data && (isComment ? data.html_file_list : data.img_list)
+  if (!Array.isArray(list)) {
+    throw new Error(page.data.lang?.request_failed || '请求失败，请重试')
+  }
+  page.setData({ img_list: list })
+}
+
+async function runGalleryAction(page: GalleryPage, action: () => Promise<void>): Promise<void> {
+  if (!page.data.galleryReady || page.data.galleryBusy || page.data.gallerySubmitting || page.data.readonly) {
+    return
+  }
+
+  page.setData({ galleryBusy: true })
+  try {
+    if (await authStore.ensureLogin()) {
+      await action()
+    }
+  } catch (error) {
+    douMsg(error instanceof Error && error.message ? error.message : page.data.lang?.request_failed || '请求失败，请重试')
+  } finally {
+    page.setData({ galleryBusy: false })
+  }
+}
+
+/** 按相册剩余名额选图，逐张上传并回显服务端返回的列表。 */
+export function filebox(page: GalleryPage, event: WechatMiniprogram.TouchEvent): Promise<void> {
+  const dataset = event.currentTarget.dataset as FileboxDataset
+
+  return runGalleryAction(page, async () => {
+    const currentCount = Array.isArray(page.data.img_list) ? page.data.img_list.length : 0
+    const remaining = GALLERY_LIMIT - currentCount
+    if (remaining <= 0) {
+      douMsg(page.data.lang?.file_limit_exceeded || '最多可上传三张图片')
       return
     }
-    wx.chooseImage({
-      count: 1,
+    if (!dataset.item_id && !dataset.draft_token) {
+      douMsg(page.data.lang?.file_draft_invalid || '上传凭证已失效，请刷新页面重试')
+      return
+    }
+
+    const selection = await wx.chooseImage({
+      count: remaining,
       sizeType: ['original', 'compressed'],
       sourceType: ['album', 'camera'],
-      success(info) {
-        const tempFilePaths = info.tempFilePaths
-        wx.uploadFile({
-          url: route('user.filebox'),
-          filePath: tempFilePaths[0],
-          formData: {
-            type: params.dataset.type,
-            module: params.dataset.module,
-            item_id: params.dataset.item_id || '',
-            folder: params.dataset.folder || 'no',
-            draft_token: params.dataset.draft_token || '',
-          },
-          name: 'boxfield',
-          header: {
-            Authorization: 'Bearer ' + (wx.getStorageSync('api_token') || ''),
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          success(res) {
-            let raw: any = {}
-            try {
-              raw = res && res.data ? JSON.parse(res.data) : {}
-            } catch (e) {
-              raw = {}
-            }
-            const data =
-              raw && raw.code === 'OK' && raw.data && typeof raw.data === 'object' ? raw.data : {}
-            callback(Array.isArray(data.img_list) ? data.img_list : [])
-          },
-        })
-      },
+    }).catch((error: WechatMiniprogram.GeneralCallbackResult) => {
+      if (error.errMsg && error.errMsg.indexOf('cancel') !== -1) {
+        return null
+      }
+      throw new Error(error.errMsg)
     })
+    if (!selection) {
+      return
+    }
+
+    const isComment = dataset.module === 'comment'
+    const url = route(isComment ? 'comment.user.filebox' : 'user.filebox')
+    const formData = isComment
+      ? { item_id: dataset.item_id }
+      : {
+          type: dataset.type || 'gallery',
+          module: dataset.module,
+          item_id: dataset.item_id || '',
+          folder: dataset.folder || 'no',
+          draft_token: dataset.draft_token || '',
+        }
+
+    let firstError: unknown = null
+    for (const imagePath of selection.tempFilePaths.slice(0, remaining)) {
+      try {
+        const data = await uploadFile<GalleryResponse>(url, imagePath, isComment ? 'gallery' : 'boxfield', formData)
+        updateGalleryList(page, data, isComment)
+      } catch (error) {
+        if (!firstError) {
+          firstError = error
+        }
+      }
+    }
+    if (firstError) {
+      throw firstError
+    }
   })
 }
 
-/** 删除已上传文件（user/filedel），回调返回剩余 img_list */
-export function fileDel(params: { dataset: { number: string | number } }, callback: ImgListCallback): void {
-  authStore.ensureLogin().then((ok) => {
-    if (!ok) {
-      return
-    }
-    http
-      .post<{ img_list?: ImgList }>(route('user.filedel'), {
-        number: params.dataset.number,
-      })
-      .then((data) => {
-        callback(data && Array.isArray(data.img_list) ? data.img_list : [])
-      })
-      .catch(() => {
-        callback([])
-      })
+/** 删除已上传图片，成功后更新列表。 */
+export function fileDel(page: GalleryPage, event: WechatMiniprogram.TouchEvent): Promise<void> {
+  const dataset = event.currentTarget.dataset
+
+  return runGalleryAction(page, async () => {
+    const isComment = dataset.module === 'comment'
+    const formData = isComment
+      ? { number: dataset.number, item_id: dataset.item_id }
+      : { number: dataset.number, draft_token: dataset.draft_token || '' }
+    const data = await http.post<GalleryResponse>(route(isComment ? 'comment.user.filedel' : 'user.filedel'), formData)
+    updateGalleryList(page, data, isComment)
   })
 }
 

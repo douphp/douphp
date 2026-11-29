@@ -489,7 +489,7 @@ select option.selected {
 .fileBox .fileList li:hover span {
   display: block;
 }
-/* 附件列表（file 模块 inc/file_attachment.tpl）：图片的 80×80 栅格不适用于文本行 */
+/* 附件列表（file 模块 inc/file_upload.tpl 的 attachment 变体）：图片的 80×80 栅格不适用于文本行 */
 .fileBox .file-list-attach li {
   float: none;
   height: auto;

@@ -357,11 +357,16 @@ class FormService extends BaseService
             case 'file':
                 $includes = array(
                     'image' => 'file_image.tpl',
-                    'gallery' => 'file_gallery.tpl',
-                    'file' => 'file_attachment.tpl',
+                    'gallery' => 'file_upload.tpl',
+                    'file' => 'file_upload.tpl',
+                );
+                $variants = array(
+                    'image' => '',
+                    'gallery' => ' variant="gallery"',
+                    'file' => ' variant="attachment"',
                 );
                 $target = isset($field['target']) ? (string) $field['target'] : '';
-                $lines[] = '  {include file="inc/' . $includes[$type] . '" module="form" prefix="' . $target . '" item_id="" draft_token=$draft_token list_html=""}';
+                $lines[] = '  {include file="inc/' . $includes[$type] . '"' . $variants[$type] . ' module="form" target="' . $target . '" item_id="" draft_token=$draft_token list_html=""}';
                 break;
 
             default:

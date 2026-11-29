@@ -28,4 +28,6 @@ if (!defined('IN_DOUCO')) {
 Route::group('file', FileController::class)->name('admin.')
     ->prefix('file')
     ->root('__noop__')
+    // 公用文件路由的业务模块由控制器按请求或附件记录判定。
+    ->withoutMiddleware(['permission'])
     ->post(['box', 'crop', 'cropPref', 'destroy', 'bigfile']);

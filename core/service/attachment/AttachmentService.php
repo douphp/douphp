@@ -710,7 +710,7 @@ class AttachmentService
             'uploader_type' => $uploaderType,
             'uploader_id' => (int) $identityId,
             'draft_token' => (string) $draftToken,
-            'draft_expire_at' => date('Y-m-d H:i:s', time() + self::DRAFT_LIFETIME_SECONDS),
+            'draft_expire_at' => time() + self::DRAFT_LIFETIME_SECONDS,
         ), array(), $chunkInput);
     }
 
@@ -932,17 +932,18 @@ class AttachmentService
      * 跨身份越权 claim 不可能命中。
      *
      * @param mixed $module
-     * @param string $draftToken
+     * @param string|array $draftToken 草稿键或草稿键列表
      * @param string $itemId 真实业务主键（按字符串处理：share_sn 等零填充 / 长数字 SN 不能强转 int）
      * @param string $identityKind 'admin' / 'user' / 'work'
      * @param int $identityId
+     * @param string $type 非空时只认领指定用途
      * @return array 命中的 number 列表
      */
-    public function claimByToken($module, $draftToken, $itemId, $identityKind = '', $identityId = 0)
+    public function claimByToken($module, $draftToken, $itemId, $identityKind = '', $identityId = 0, $type = '')
     {
         $uploaderType = $this->resolveUploaderType($identityKind);
 
-        return $this->repository->claimByToken($module, $draftToken, (string) $itemId, $uploaderType, (int) $identityId);
+        return $this->repository->claimByToken($module, $draftToken, (string) $itemId, $uploaderType, (int) $identityId, $type);
     }
 
     /**
@@ -1198,7 +1199,7 @@ class AttachmentService
      * 返回前端可见的 gallery li 列表，但只暴露「当前 admin/user/work 自己」上传的部分。
      *
      * @param string $module
-     * @param string $draftToken
+     * @param string|array $draftToken 草稿键或草稿键列表
      * @param string $identityKind 'admin' / 'user' / 'work'
      * @param int $identityId
      * @param string $type gallery / main / content
@@ -1210,7 +1211,7 @@ class AttachmentService
     {
         $uploaderType = $this->resolveUploaderType($identityKind);
 
-        return $this->gallery->galleryListByDraft($module, (string) $draftToken, $uploaderType, (int) $identityId, $type, $arrayMode, $listId);
+        return $this->gallery->galleryListByDraft($module, $draftToken, $uploaderType, (int) $identityId, $type, $arrayMode, $listId);
     }
 
     /**

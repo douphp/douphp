@@ -23,6 +23,7 @@ $_LANG['file_type_invalid'] = '不支持的上传类型';
 $_LANG['file_draft_invalid'] = '上传凭证已失效，请刷新页面重试';
 $_LANG['file_choose_required'] = '请选择要上传的文件';
 $_LANG['file_limit_exceeded'] = '上传数量超出限制';
+$_LANG['file_upload_pending'] = '文件正在处理，请稍候再提交。';
 $_LANG['file_ext_not_allowed'] = '不支持的文件类型';
 $_LANG['file_too_large'] = '文件大小超出限制';
 

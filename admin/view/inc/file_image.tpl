@@ -7,19 +7,19 @@
  *   value         已存图 URL；空串时显示占位图
  *   file_number   已存图附件号，用于删除 / 原路径裁剪
  *   hidden_name   可选：附件号回写字段名（元数据槽位用；不传则不回写）
- *   crop_ratio    裁剪比例 "W/H"，缺省用站点缩略图比例
+ *   crop_ratio    裁剪比例 "W/H"；缺省 1（1:1，不预填导出像素）
  *   defer_delete  1 = 清空时不删服务端文件，由业务保存时统一处理（元数据槽位）
  *                非 1 时输出 {$name}_delete 隐藏域：删除只标记，随主表单提交后由业务层删旧图并清空字段
  *   thumb_crop    裁剪复选是否默认勾选
  *
  * 依赖：js/common.js 的 douFileImage.init(root)（幂等，弹窗 / AJAX 刷新后可重调）、
- *       window.douCrop、window.douFileUploader.remove()。
+ *       window.douCrop。删除 / 清空由 douFileImage 自身处理（标记 file-delete-flag 或清空 file-number）。
  *
  * 与前台差异：本控件不上传请求，只做本地预览 + 回填，产物随表单提交；
  *             前台单图走 douFileBox 的独立请求 + 整表回填。
  +----------------------------------------------------------
 -->
-<div class="file-image{if $value} file-image-filled{/if}" data-dou-file-image data-initial-src="{$value}" data-initial-number="{$file_number}" data-crop-ratio="{if $crop_ratio}{$crop_ratio}{else}{if $site.thumb_width && $site.thumb_height}{$site.thumb_width}/{$site.thumb_height}{/if}{/if}" data-defer-delete="{if $defer_delete}1{else}0{/if}">
+<div class="file-image{if $value} file-image-filled{/if}" data-dou-file-image data-initial-src="{$value}" data-initial-number="{$file_number}" data-crop-ratio="{if $crop_ratio}{$crop_ratio}{else}1{/if}" data-defer-delete="{if $defer_delete}1{else}0{/if}">
  <!-- {if $hidden_name} --><input type="hidden" class="file-number" name="{$hidden_name}" value="{$file_number}" /><!-- {/if} -->
  <!-- {if $defer_delete neq 1} --><input type="hidden" class="file-delete-flag" name="{$name}_delete" value="0" /><!-- {/if} -->
  <div class="file-image-stage">

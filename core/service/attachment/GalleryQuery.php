@@ -128,7 +128,7 @@ class GalleryQuery
      * 但只展示当前 admin/user/work 自己在当前 draft_token 下上传的那部分，避免越权可见。
      *
      * @param string $module
-     * @param string $draftToken
+     * @param string|array $draftToken 草稿键或草稿键列表
      * @param string $uploaderType admin / user / work
      * @param int $uploaderId
      * @param string $type gallery / main / content
@@ -139,14 +139,15 @@ class GalleryQuery
     public function galleryListByDraft($module, $draftToken, $uploaderType, $uploaderId, $type, $arrayMode = false, $listId = null)
     {
         $data = $arrayMode ? array() : '';
-        if ($draftToken === '' || $uploaderId <= 0) {
+        $draftTokens = array_values(array_diff((array) $draftToken, array('')));
+        if (!$draftTokens || $uploaderId <= 0) {
             return $data;
         }
         $rows = DB::table('file')
             ->field('number, file')
             ->where('module', $module)
             ->where('status', 'draft')
-            ->where('draft_token', $draftToken)
+            ->whereIn('draft_token', $draftTokens)
             ->where('uploader_type', $uploaderType)
             ->where('uploader_id', (int) $uploaderId)
             ->where('type', $type)
@@ -176,8 +177,8 @@ class GalleryQuery
      * 删除按钮不绑定任何内联事件：输出 `data-file-del` + `data-number` + `data-list`，
      * 由前后台各自的脚本在 document 上一次性委托（前台 douFileBox / 后台 douFileUploader）。
      * `data-list` 只是「这个删除按钮属于哪个列表」的自描述信息；脚本按容器
-     * `data-file-prefix` 派生 `#{prefix}List` 定位刷新目标，不读该属性，故默认值
-     * `{type}List` 与实际 prefix 不同也不影响功能。同一行的两个删除入口必须输出一致的属性集。
+     * `data-file-target` 在内部找 `[data-file-role="list"]` 定位刷新目标，不读该属性，
+     * 故默认值 `{type}List` 与实际 target 不同也不影响功能。同一行的两个删除入口必须输出一致的属性集。
      *
      * span 而非 button：后台 `.file-upload .file-list li > span.del` 与前台
      * `.fileBox .fileList li span` 两条样式规则都按标签名命中，换标签会丢样式。

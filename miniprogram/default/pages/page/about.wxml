@@ -7,6 +7,12 @@
    <view class="content">
     <mp-html content="{{page.content}}" />
    </view>
+   <view wx:if="{{page.attach_list.length}}">
+    <view>{{lang.attach_download}}</view>
+    <view wx:for="{{page.attach_list}}" wx:key="number">
+     <button size="mini" data-link="{{item.file}}" bindtap="downloadAttachment">{{item.name}} {{item.size_format}}</button>
+    </view>
+   </view>
   </view>
  </view>
 </view>

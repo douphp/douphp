@@ -92,29 +92,14 @@ class PageService extends BaseService
     }
 
     /**
-     * 大文件下载字段展示（file 表 module=page、type=download），供 page.htm 使用。
+     * 获取单页附件列表。
      *
-     * @param int $pageId 单页主键；小于 1 时返回空链接
-     * @return array download_link
+     * @param int $pageId 单页主键
+     * @return string 后台附件行
      */
-    public function buildPageDownloadData($pageId)
+    public function buildPageAttachmentHtml($pageId)
     {
-        $pageId = (int) $pageId;
-        if ($pageId < 1) {
-            return array('download_link' => '');
-        }
-
-        $relative = DB::table('file')
-            ->where('module', 'page')
-            ->where('item_id', $pageId)
-            ->where('type', 'download')
-            ->order('id ASC')
-            ->value('file');
-        if ($relative) {
-            return array('download_link' => ROOT_URL . $relative);
-        }
-
-        return array('download_link' => '');
+        return $pageId > 0 ? attachment()->attachList('page', (int) $pageId, 'attach') : '';
     }
 
     /**

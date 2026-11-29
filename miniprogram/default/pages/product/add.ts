@@ -83,7 +83,9 @@ Page({
             selectedCategory: catIndex >= 0 ? categoryList[catIndex].name : product.name,
             brand_index: brandIndex >= 0 ? brandIndex : -1,
             selectedBrand: brandIndex >= 0 ? brandList[brandIndex].name : product.brand_name,
-            img_list: data.img_list,
+            img_list: data.img_list || [],
+            galleryReady: true,
+            draft_token: data.draft_token || '',
             category_id: product.category_id,
             brand_id: product.brand_id,
             image: product.image,
@@ -115,14 +117,20 @@ Page({
   },
 
   productAction(e: WechatMiniprogram.CustomEvent) {
+    if (!this.data.galleryReady || this.data.galleryBusy || this.data.gallerySubmitting) return
     const that = this
 
+    that.setData({ gallerySubmitting: true })
     authStore.ensureLogin().then(function (ok) {
-      if (!ok) return
+      if (!ok) {
+        that.setData({ gallerySubmitting: false })
+        return
+      }
       checkWorkPermission('product')
-      http
+      return http
         .post(route('product.work.store'), {
           id: that.data.id || 0,
+          draft_token: that.data.draft_token,
           title: e.detail.value.title,
           price: e.detail.value.price || 0,
           promote_price: e.detail.value.promote_price || 0,
@@ -139,9 +147,9 @@ Page({
         .then(function (data) {
           douMsg(data.__message || '', '/pages/product/work')
         })
-        .catch(function (err) {
-          wx.showToast({ title: err.message || 'request_failed', icon: 'none' })
-        })
+    }).catch(function (err) {
+      that.setData({ gallerySubmitting: false })
+      wx.showToast({ title: err.message || 'request_failed', icon: 'none' })
     })
   },
 
@@ -219,19 +227,13 @@ Page({
   },
 
   filebox(e: WechatMiniprogram.TouchEvent) {
-    const that = this
     checkWorkPermission('product')
-    filebox({ dataset: e.currentTarget.dataset } as any, function (img_list) {
-      that.setData({ img_list })
-    })
+    return filebox(this, e)
   },
 
   fileDel(e: WechatMiniprogram.TouchEvent) {
-    const that = this
     checkWorkPermission('product')
-    fileDel({ dataset: e.currentTarget.dataset } as any, function (img_list) {
-      that.setData({ img_list })
-    })
+    return fileDel(this, e)
   },
 
   douPageTo(e: WechatMiniprogram.TouchEvent) {

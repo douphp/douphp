@@ -1748,7 +1748,8 @@ function fileBig(type, target, module, item_id, editor = "ueditor", draft_token 
   // 初始化
   var itemId = "#" + target + "BigFile";
 
-  var fileId = document.querySelector(itemId + " .field");
+  // 视图模板已将文件域类名统一为 input-block，按类型取容器内首个文件控件
+  var fileId = document.querySelector(itemId + " input[type=file]");
   var percentId = $(itemId + " .percent");
   var progressId = $(itemId + " .progress");
   var linkId = $(itemId + " .link");
@@ -1756,7 +1757,7 @@ function fileBig(type, target, module, item_id, editor = "ueditor", draft_token 
 
   //---------------------------
   var file = null;
-  var fileMd5Value = "";
+  var fileUploadId = "";
   // 分片总数
   var total_blob_num;
   // 进程队列
@@ -1769,10 +1770,13 @@ function fileBig(type, target, module, item_id, editor = "ueditor", draft_token 
   var courseTimer = 0;
   var progressTimer = 0;
 
-  //如果文件大，md5值生成较慢  md5值生成后才能上传处理，自己优化下吧
-  browserMD5File(fileId.files[0].slice(0, 1000), function (err, md5) {
-    fileMd5Value = md5; //如果需要刷新后也能断点，可利用cookie记录，自行完善
-  });
+  if (!fileId.files.length || !fileId.files[0].size) {
+    return;
+  }
+  var uploadBytes = window.crypto.getRandomValues(new Uint8Array(16));
+  for (var i = 0; i < uploadBytes.length; i++) {
+    fileUploadId += ('0' + uploadBytes[i].toString(16)).slice(-2);
+  }
 
   // 验证文件格式
   var check_ext = "";
@@ -1861,7 +1865,7 @@ function fileBig(type, target, module, item_id, editor = "ueditor", draft_token 
       form_data.append("file", file_blob); // 创建name为file的文件域
       form_data.append("blob_num", burst.id);
       form_data.append("total_blob_num", total_blob_num);
-      form_data.append("file_md5_value", fileMd5Value);
+      form_data.append("file_md5_value", fileUploadId);
       form_data.append("file_name", file.name);
       form_data.append("sql_link_url", sqlLinkUrl);
       form_data.append("token", $("#dou-post-form input[name=token]").val() || "");
@@ -1869,20 +1873,28 @@ function fileBig(type, target, module, item_id, editor = "ueditor", draft_token 
       var xhr = new XMLHttpRequest();
       xhr.open("POST", route("admin.file.bigfile", {}, { query: { module: module, type: type, item_id: item_id, target: target, draft_token: draft_token } }), false);
 
-      xhr.onreadystatechange = function () {
-        if (xhr.readyState === 4 && xhr.status === 200) {
-          courseQueue.shift();
-          progressQueue.push(1);
+      var data;
+      try {
+        xhr.send(form_data);
+        if (xhr.status !== 200) {
+          throw new Error('upload');
         }
-      };
+        data = JSON.parse(xhr.responseText);
+      } catch (error) {
+        restartUpload();
+        alert(lang('attachment_chunk_failed', '附件上传失败，请重试。'));
+        return;
+      }
 
-      xhr.send(form_data);
-
-      // 回调
-      var data = JSON.parse(xhr.responseText);
-
-      if (data.wrong) {
-        alert(data.wrong);
+      if (data.wrong || (data.code !== 1 && data.code !== 2)) {
+        restartUpload();
+        alert(data.wrong || lang('attachment_chunk_failed', '附件上传失败，请重试。'));
+        return;
+      }
+      courseQueue.shift();
+      progressQueue.push(1);
+      if (data.code === 1) {
+        return;
       }
 
       // 如果是添加详情图片则插入到编辑器
@@ -2522,7 +2534,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
           : "") +
         '<div id="' +
         popupEditorId +
-        'File" class="editor-btn" data-file-type="content" data-file-prefix="' +
+        'File" class="editor-btn" data-file-type="content" data-file-target="' +
         popupEditorId +
         '" data-file-module="' +
         ctx.module +
@@ -3347,7 +3359,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         '<div class="editor-bar"><div class="editor-bar-left">' +
         '<div id="' + editorId + 'File" class="editor-btn"' +
         ' data-file-type="content"' +
-        ' data-file-prefix="' + editorId + '"' +
+        ' data-file-target="' + editorId + '"' +
         ' data-file-module="' + escapeHtml(editorModule) + '"' +
         ' data-file-item-id="' + escapeHtml(editorItemId) + '"' +
         ' data-file-draft-token="' + escapeHtml(editorDraftToken) + '"' +

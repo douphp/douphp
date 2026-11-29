@@ -22,6 +22,7 @@ use Dou\Admin\Request\Product\ProductActionFormRequest;
 use Dou\Admin\Request\Product\ProductFormRequest;
 use Dou\Admin\Service\Metadata\MetadataFormBuilder;
 use Dou\Admin\Service\Product\ProductService;
+use Dou\Core\Facade\Session;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Foundation\Extension\Module;
@@ -113,9 +114,15 @@ class ProductController extends BaseController
     {
         $adminId = (int) auth('admin')->id();
         attachment()->cleanupUserDrafts('admin', $adminId, 'product');
-        $draftToken = attachment()->newDraftToken('admin', $adminId);
+        // 复用未提交的草稿 token：刷新创建页后仍能看到并提交已上传的图片
+        $draftSessionKey = 'product_draft_token_' . $adminId;
+        $draftToken = (string) Session::get($draftSessionKey, '');
+        if ($draftToken === '') {
+            $draftToken = attachment()->newDraftToken('admin', $adminId);
+            Session::set($draftSessionKey, $draftToken);
+        }
 
-        $product = $this->productService->buildProductDefaultData(0);
+        $product = $this->productService->buildProductDefaultData(0, $draftToken, $adminId);
 
         $userLevelOption = Module::make('user.user_level_option_builder');
 
@@ -159,6 +166,7 @@ class ProductController extends BaseController
         $draftToken = (string) $request->post('draft_token', '');
         $adminId = (int) auth('admin')->id();
         $newId = $this->productService->insert($formRequest->validated(), $draftToken, $adminId);
+        Session::del('product_draft_token_' . $adminId);
         return redirect(route('admin.product.edit', array('id' => $newId)))
             ->with('success', lang('product_add_succes'), route('admin.product'), lang('back_to_list'));
     }

@@ -162,14 +162,25 @@ class AttachmentRules
     }
 
     /**
-     * DOM 前缀归一：[a-z0-9_]。
+     * 上传通道名归一：[a-z0-9_]。
+     *
+     * @param string $target
+     * @return string
+     */
+    public static function normalizeTarget($target)
+    {
+        return preg_replace('/[^a-z0-9_]/', '', strtolower(trim((string) $target)));
+    }
+
+    /**
+     * @deprecated 使用 normalizeTarget()
      *
      * @param string $prefix
      * @return string
      */
     public static function normalizePrefix($prefix)
     {
-        return preg_replace('/[^a-z0-9_]/', '', strtolower(trim((string) $prefix)));
+        return self::normalizeTarget($prefix);
     }
 
     /**
@@ -228,16 +239,16 @@ class AttachmentRules
     }
 
     /**
-     * 派生草稿键：同一全局 token 下，不同 prefix（字段）互不可见。
+     * 派生草稿键：同一全局 token 下，不同 target（字段）互不可见。
      *
      * 上传、删除、表单提交三处必须使用同一算法；算法变更会导致历史草稿全部失联。
      *
      * @param string $draftToken 全局草稿 token
-     * @param string $prefix 字段 DOM 前缀
+     * @param string $target 上传通道名
      * @return string 32 位 md5
      */
-    public static function draftKey($draftToken, $prefix)
+    public static function draftKey($draftToken, $target)
     {
-        return md5((string) $draftToken . '_' . (string) $prefix);
+        return md5((string) $draftToken . '_' . (string) $target);
     }
 }

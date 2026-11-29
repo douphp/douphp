@@ -15,11 +15,13 @@
 namespace Dou\Admin\Controller;
 
 use Dou\Admin\Service\Ai\AiToolbarBuilder;
+use Dou\Admin\Service\File\AttachmentChunkService;
 use Dou\Admin\Service\Menu\AdminNavResolver;
 use Dou\Admin\Service\Menu\AdminTabResolver;
 use Dou\Core\Controller\BaseController as CoreBaseController;
 use Dou\Core\Facade\Session;
 use Dou\Core\Foundation\Configuration\Config;
+use Dou\Core\Service\Attachment\AttachmentRules;
 use Dou\Core\Service\Noop\NullLanguageDraftService;
 use Dou\Core\Support\Util;
 use Dou\Core\Web\Http\ApiResponse;
@@ -63,6 +65,10 @@ abstract class BaseController extends CoreBaseController
     {
         $vars = $this->injectAiToolbar($data + $this->layoutVars() + $this->navFallbackVars());
         $vars['tabs'] = $this->resolveTabs($vars);
+        $vars['attachment_chunk_bytes'] = AttachmentChunkService::chunkBytes();
+        $vars['upload_single_extensions'] = AttachmentChunkService::SINGLE_EXTENSIONS;
+        // 附件上传容器的默认扩展名基线，供 inc/file_upload.tpl 派生 accept
+        $vars['upload_attach_extensions'] = AttachmentRules::baselineExtensions('attach');
 
         return new \Dou\Core\Web\Http\ViewResponse(
             app(\Dou\Core\Web\Template\TemplateRendererInterface::class),

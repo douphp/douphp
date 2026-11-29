@@ -129,7 +129,7 @@
         <view class="li btnFile" data-type="gallery" data-module="product" data-item_id="{{product.id}}" data-folder="yes" bindtap="filebox">{{lang.btn_upload}}</view>
        </view>
        <view class="fileList">
-        <view class="li" wx:for="{{img_list}}" wx:for-item="gallery" wx:key="g">
+        <view class="li" wx:for="{{img_list}}" wx:for-item="gallery" wx:key="number">
          <image src="{{gallery.file}}" class="img" />
          <text data-number="{{gallery.number}}" data-item_id="{{product.id}}" bindtap="fileDel" class="del">X</text>
         </view>
@@ -150,7 +150,7 @@
      </view>
     </view>
     <view class="action">
-     <button class="btn" formType="submit">{{lang.btn_submit}}</button>
+     <button class="btn" formType="submit" disabled="{{!galleryReady || galleryBusy || gallerySubmitting}}" loading="{{galleryBusy || gallerySubmitting}}">{{lang.btn_submit}}</button>
     </view>
    </form>
   </view>

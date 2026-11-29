@@ -3599,44 +3599,6 @@ select option.selected {
 }
 
 /* File big */
-.file-big {
-  display: inline-block;
-}
-.file-big .progress-box {
-  width: 100%;
-  background-color: #eee;
-}
-.file-big .progress-box .progress {
-  background-color: #19b4ea;
-  background-image: linear-gradient(45deg, rgba(255, 255, 255, 0.15) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.15) 50%, rgba(255, 255, 255, 0.15) 75%, transparent 75%, transparent);
-  background-size: 40px 40px;
-  height: 2px;
-}
-.file-big .btn-upload {
-  display: inline-block;
-  position: relative;
-  cursor: pointer;
-  color: #555;
-  background: #f4f4f4;
-  border: 1px solid #ddd;
-  overflow: hidden;
-  line-height: 30px;
-  padding: 0 50px;
-  text-align: center;
-  margin-top: 5px;
-}
-.file-big .btn-upload input {
-  position: absolute;
-  font-size: 100px;
-  right: 0;
-  top: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.file-big .btn-upload .percent {
-  padding-left: 5px;
-  color: #999;
-}
 
 /* 22. Transfer — 穿梭框 */
 .transfer {

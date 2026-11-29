@@ -79,6 +79,7 @@ class IndexController extends BaseController
         // 临时文件独立按日清理，失败不影响首页渲染。
         try {
             (new TempCleanupService(STORAGE_PATH))->runScheduled();
+            app(\Dou\Admin\Service\File\SingleAttachmentService::class)->retryPurges();
         } catch (\Exception $e) {
             // 下次首页加载重试。
         } catch (\Throwable $e) {

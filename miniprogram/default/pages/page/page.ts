@@ -5,7 +5,10 @@ import { http } from '../../services/http.js'
 import { route } from '../../utils/route.js'
 import { douMsg, showShareMenu } from '../../utils/ui.js'
 
+import { downloadAttachment } from './attachment.js'
+
 Page({
+  downloadAttachment,
   data: {} as Record<string, any>,
 
   onLoad(options) {

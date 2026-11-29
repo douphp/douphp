@@ -81,18 +81,9 @@
        </div>
       </div>
       <div class="form-item">
-       <div class="form-label">下载链接</div>
+       <div class="form-label">{$lang.attach_download}</div>
        <div class="input-block">
-        <div id="downloadBigFile" class="file-big">
-         <input type="text" name="download_link" class="input link" value="{$download.download_link}" size="114" />
-         <div class="progress-box">
-          <div class="progress" style="width: 0%;"></div>
-         </div>
-         <div class="btn-upload" onChange="fileBig('input', 'download', '{$cur}', '{$item_id}', '', '{$draft_token}');">
-          <input type="file" class="input-block">
-          {$lang.file_bigfile_btn} <em class="percent"></em>
-         </div>
-        </div>
+        {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$attach_list_html}
        </div>
       </div>
       <div class="form-item">

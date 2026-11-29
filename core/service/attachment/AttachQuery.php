@@ -135,10 +135,10 @@ class AttachQuery
      * 删除按钮 class 与相册保持一致，并带上 `data-file-del` / `data-number`：
      * 由后台 `douFileUploader` 在 document 上统一委托，不再依赖内联 onclick。
      *
-     * @param array $row
-     * @return string
+     * @param array $row 附件记录
+     * @return string 附件行
      */
-    private function renderItemHtml($row)
+    public function renderItemHtml($row)
     {
         $number = htmlspecialchars((string) $row['number'], ENT_QUOTES, 'UTF-8');
         $src = htmlspecialchars(ROOT_URL . $row['file'], ENT_QUOTES, 'UTF-8');

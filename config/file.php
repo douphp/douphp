@@ -69,6 +69,7 @@ return [
 
         // 通用附件上传策略（type=attach，落盘到 images/{module}/attach/）
         // 由 admin 附件组件 admin.file.box 的 attach 分支读取；各模块共用同一份白名单
+        'admin_attach_max_kb' => 2097151,
         'attach_uploads' => [
             'allow_extensions' => 'pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,rar,7z',
             'upload_max_kb' => 20480,
