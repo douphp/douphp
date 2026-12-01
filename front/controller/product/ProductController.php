@@ -184,6 +184,7 @@ class ProductController extends BaseController
         }
 
         $coupon = Module::make('coupon');
+        $downloadRelations = Module::make('download.download_relation');
 
         $dataList = data()->query('product', $id);
 
@@ -223,6 +224,7 @@ class ProductController extends BaseController
             )) : array(),
             'product_category' => ProductCategory::tree($catId),
             'product' => $product,
+            'related_downloads' => $downloadRelations ? $downloadRelations->downloadsForTarget('product', $id) : array(),
             'related_product' => Product::related($catId, 4, (int) auth('front')->id(), (int) $id),
             'lift' => Product::lift($id, $catId),
             'column_name' => Product::categoryLabel($cateInfo),

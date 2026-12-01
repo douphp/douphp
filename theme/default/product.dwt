@@ -130,6 +130,16 @@
        </ul>
       </div>
       <!-- {/if} -->
+      <!-- {if $related_downloads} -->
+      <div class="attach">
+       <h3><i class="bi bi-download" aria-hidden="true"></i>{$lang.product_related_downloads}</h3>
+       <ul>
+        <!-- {foreach from=$related_downloads item=related_download} -->
+        <li><a href="{$related_download.url|escape}"><span class="attach-name">{$related_download.title|escape}</span></a></li>
+        <!-- {/foreach} -->
+       </ul>
+      </div>
+      <!-- {/if} -->
      </div>
      <!-- {if $features.comment} -->
      {include file="inc/comment.tpl"}

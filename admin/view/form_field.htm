@@ -119,6 +119,7 @@
          <div class="form-label">{$lang.form_field_default_value}</div>
          <div class="input-block">
           <input type="text" name="default_value" value="{$field.default_value}" size="30" class="input" />
+          <!-- {if $field_btn_lang.default_value} --><span class="action" data-field="default_value">{$field_btn_lang.default_value nofilter}</span><!-- {/if} -->
           <p class="cue">{$lang.form_field_default_value_cue}</p>
          </div>
         </div>
@@ -126,6 +127,7 @@
          <div class="form-label">{$lang.form_field_option}</div>
          <div class="input-block">
           <textarea name="option" cols="40" rows="5" class="textarea">{$field.option}</textarea>
+          <!-- {if $field_btn_lang.option} --><span class="action" data-field="option">{$field_btn_lang.option nofilter}</span><!-- {/if} -->
           <p class="cue">{$lang.form_field_option_cue}</p>
          </div>
         </div>

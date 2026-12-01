@@ -32,6 +32,12 @@
    <view class="content miniHeight">
     <mp-html content="{{product.content || ''}}" />
    </view>
+   <block wx:if="{{features.download && related_downloads.length}}">
+    <view class="head">{{lang.product_related_downloads || lang.download}}</view>
+    <view class="related-downloads">
+     <navigator class="item" wx:for="{{related_downloads}}" wx:key="id" url="/pages/download/download?id={{item.id}}">{{item.title}}</navigator>
+    </view>
+   </block>
    <!-- 评论列表（comment 为可选模块，未装时整块不渲染） -->
    <block wx:if="{{features.user && features.comment}}">
    <view class="head">{{lang.comment}}</view>

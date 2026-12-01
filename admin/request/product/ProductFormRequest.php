@@ -78,6 +78,7 @@ class ProductFormRequest extends FormRequest
             'keywords' => '',
             'description' => '',
             'sort' => 'integer',
+            'created_at' => 'required|date',
             // 仅用于处理内容中远程图片本地化的行为开关，不是 product 表字段
             'content_remote_image_local' => 'boolean',
             // 主图删除标记：随主表单提交后由 Service 清空字段并回收旧图

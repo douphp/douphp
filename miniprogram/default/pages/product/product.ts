@@ -13,6 +13,7 @@ Page({
     favorites: {},
     metadata_list: [],
     coupon_list: [],
+    related_downloads: [],
     open: {},
     attribute_list: [],
     box: {},
@@ -78,6 +79,7 @@ Page({
           favorites: product.favorites || {},
           metadata_list: metadataList,
           coupon_list: data.coupon_list || [],
+          related_downloads: hasRoute('download.show') ? data.related_downloads || [] : [],
           open: data.open || {},
         })
 

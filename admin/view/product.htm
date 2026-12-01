@@ -261,12 +261,6 @@
       <!-- {/if} -->
       {include file="inc/metadata_fields.tpl" metadata_form=$metadata_form}
       <div class="form-item">
-       <div class="form-label">{$lang.sort}</div>
-       <div class="input-block">
-        <input type="text" name="sort" value="{if $product.sort}{$product.sort}{else}50{/if}" size="5" class="input" />
-       </div>
-      </div>
-      <div class="form-item">
        <div class="form-label">{$lang.keywords}</div>
        <div class="input-block">
         <input type="text" name="keywords" value="{$product.keywords}" size="113" class="input" />
@@ -285,6 +279,22 @@
        <div class="input-block">
         {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$product.attach_list_html}
         <p class="cue">{$lang.attach_cue}</p>
+       </div>
+      </div>
+      <div class="form-item">
+       <div class="form-label">{$lang.sort}</div>
+       <div class="input-block">
+        <input type="text" name="sort" value="{if $product.sort}{$product.sort}{else}50{/if}" size="5" class="input" />
+       </div>
+      </div>
+      <div class="form-item">
+       <div class="form-label">{$lang.created_at}</div>
+       <div class="input-block">
+        <script type="text/javascript" src="js/laydate/laydate.js"></script>
+        <input type="text" id="created_at" name="created_at" value="{$product.created_at}" size="20" class="input" autocomplete="off" />
+        <script>
+        {literal}laydate.render({ elem: '#created_at', type: 'datetime', format: 'yyyy-MM-dd HH:mm' });{/literal}
+        </script>
        </div>
       </div>
       <div class="form-item">

@@ -254,6 +254,8 @@ class LanguageDraftFields
             'name' => self::KIND_TEXT,
             'placeholder' => self::KIND_TEXT,
             'tip' => self::KIND_TEXT,
+            'default_value' => self::KIND_TEXT,
+            'option' => self::KIND_TEXTAREA,
         ),
         'attribute' => array(
             'name' => self::KIND_TEXT,

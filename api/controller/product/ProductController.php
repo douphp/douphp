@@ -115,6 +115,11 @@ class ProductController extends BaseController
             ));
         }
 
+        $downloadRelations = Module::make('download.download_relation');
+        if ($downloadRelations) {
+            $data['related_downloads'] = $downloadRelations->downloadsForTarget('product', $id, false);
+        }
+
         return ApiResponse::success($data);
     }
 

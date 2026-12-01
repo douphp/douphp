@@ -43,3 +43,4 @@ $_LANG['product_model'] = 'Model';
 $_LANG['product_point'] = 'Points Required';
 $_LANG['product_content'] = 'Product Description';
 $_LANG['product_description'] = 'Short Description';
+$_LANG['product_related_downloads'] = 'Related Downloads';

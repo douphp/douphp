@@ -18,6 +18,7 @@ use Dou\Admin\Model\Concerns\PurgesRelatedOnDelete;
 use Dou\Admin\Model\Concerns\SortableList;
 use Dou\Core\Facade\DB;
 use Dou\Core\Foundation\Configuration\Config;
+use Dou\Core\Foundation\Extension\Module;
 use Dou\Core\Model\Concerns\ContentMutators;
 use Dou\Core\Model\Concerns\HasCategoryFilter;
 use Dou\Core\Orm\Builder;
@@ -267,6 +268,23 @@ class Product extends Model
     public static function clearModelById($productId)
     {
         static::where('id', $productId)->update(array('model' => ''));
+    }
+
+    /**
+     * 删除商品时同步清理可选的下载关联。
+     *
+     * @return bool 是否删除成功
+     */
+    public function delete()
+    {
+        $downloadRelations = Module::make('download.download_relation');
+        if (!$downloadRelations) {
+            return parent::delete();
+        }
+
+        return $downloadRelations->deleteTarget('product', (int) $this->getKey(), function () {
+            return parent::delete();
+        });
     }
 
     /**

@@ -28,16 +28,21 @@ Page({
       })
       .then(function (data) {
         const initIndexes: Record<string, number> = {}
+        const postData = { ...data.post_data }
         data.form.elements_list.forEach(function (elements: any) {
-          if (elements.type == 'select') {
-            initIndexes[elements.slug] = 0
+          if (elements.type == 'select' || elements.type == 'radio') {
+            const index = Math.max(0, elements.option.indexOf(postData[elements.slug]))
+            postData[elements.slug] = elements.option[index] || ''
+            if (elements.type == 'select') {
+              initIndexes[elements.slug] = index
+            }
           }
         })
 
         that.setData({
           title: data.form.name,
           form: data.form,
-          post_data: data.post_data,
+          post_data: postData,
           pickerIndexes: initIndexes,
         })
 
@@ -59,10 +64,15 @@ Page({
 
     authStore.ensureLogin().then(function (ok) {
       if (!ok) return
+      const post = { ...e.detail.value }
+      that.data.form?.elements_list.forEach(function (elements: any) {
+        if (elements.type == 'select' || elements.type == 'radio') {
+          post[elements.slug] = that.data.post_data[elements.slug]
+        }
+      })
       http
         .post(route('form.submit'), {
-          post: JSON.stringify(e.detail.value),
-          post_data: JSON.stringify(that.data.post_data),
+          post: JSON.stringify(post),
         })
         .then(function (data) {
           if (data.back_url) {

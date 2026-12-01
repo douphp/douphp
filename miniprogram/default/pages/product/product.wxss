@@ -13,6 +13,13 @@
  border-bottom: 1px solid #CCC;
  padding-bottom: 10px;
 }
+#product .related-downloads {
+ margin-bottom: 20px;
+}
+#product .related-downloads .item {
+ color: #0072C6;
+ padding: 8px 0;
+}
 #product .img {
  border-bottom: 1px solid #eee;
  padding: 10px 0;

@@ -188,8 +188,8 @@ class FormService extends BaseService
     /**
      * 嵌入代码：可复制的原生 HTML 示例 + 末尾的前台脚本调用行。
      *
-     * 依赖前台全局 `$form`（slug 索引，框架已注入）：标签与提示统一走
-     * `{$form.{slug}.{字段}.name}`，随站点语言切换；控件按字段类型给出最简写法，
+     * 依赖前台全局 `$form`（slug 索引，框架已注入）：标签、提示、默认值和可选项
+     * 均从表单字段读取，随站点语言切换；控件按字段类型给出最简写法，
      * 类型只约束服务端校验，模板可自行改写（见 form.md 6.3）。
      *
      * @param int $formId
@@ -291,6 +291,7 @@ class FormService extends BaseService
         $path = $node . '.' . $fieldSlug;
         $var = '{' . $path;
         $placeholder = $var . '.placeholder}';
+        $default = $var . '.default}';
 
         $lines = array();
         $lines[] = ' <div class="form-item">';
@@ -298,7 +299,7 @@ class FormService extends BaseService
 
         switch ($type) {
             case 'textarea':
-                $lines[] = '  <textarea name="' . $fieldSlug . '" rows="5" placeholder="' . $placeholder . '"></textarea>';
+                $lines[] = '  <textarea name="' . $fieldSlug . '" rows="5" placeholder="' . $placeholder . '">' . $default . '</textarea>';
                 break;
 
             case 'select':
@@ -309,24 +310,24 @@ class FormService extends BaseService
                 $lines[] = '   <!-- {else} -->';
                 $lines[] = '   <option value="">{$lang.form_select_placeholder}</option>';
                 $lines[] = '   <!-- {/if} -->';
-                $lines[] = '   <!-- {foreach from=' . $path . '.option item=opt} -->';
-                $lines[] = '   <option value="{$opt}">{$opt}</option>';
+                $lines[] = '   <!-- {foreach from=' . $path . '.option_list item=opt} -->';
+                $lines[] = '   <option value="{$opt.value}" {if $opt.selected} selected{/if}>{$opt.value}</option>';
                 $lines[] = '   <!-- {/foreach} -->';
                 $lines[] = '  </select>';
                 break;
 
             case 'radio':
                 $lines[] = '  <span class="checkbox-group">';
-                $lines[] = '   <!-- {foreach from=' . $path . '.option item=opt} -->';
-                $lines[] = '   <label><input type="radio" name="' . $fieldSlug . '" value="{$opt}" /> {$opt}</label>';
+                $lines[] = '   <!-- {foreach from=' . $path . '.option_list item=opt} -->';
+                $lines[] = '   <label><input type="radio" name="' . $fieldSlug . '" value="{$opt.value}" {if $opt.selected} checked{/if} /> {$opt.value}</label>';
                 $lines[] = '   <!-- {/foreach} -->';
                 $lines[] = '  </span>';
                 break;
 
             case 'checkbox':
                 $lines[] = '  <span class="checkbox-group">';
-                $lines[] = '   <!-- {foreach from=' . $path . '.option item=opt} -->';
-                $lines[] = '   <label><input type="checkbox" name="' . $fieldSlug . '[]" value="{$opt}" /> {$opt}</label>';
+                $lines[] = '   <!-- {foreach from=' . $path . '.option_list item=opt} -->';
+                $lines[] = '   <label><input type="checkbox" name="' . $fieldSlug . '[]" value="{$opt.value}" {if $opt.selected} checked{/if} /> {$opt.value}</label>';
                 $lines[] = '   <!-- {/foreach} -->';
                 $lines[] = '  </span>';
                 break;
@@ -341,11 +342,11 @@ class FormService extends BaseService
                 break;
 
             case 'switch':
-                $lines[] = '  <label class="form-switch"><input type="checkbox" name="' . $fieldSlug . '" value="1" /><span class="form-switch-box"></span></label>';
+                $lines[] = '  <label class="form-switch"><input type="checkbox" name="' . $fieldSlug . '" value="1" {if ' . $path . '.default eq \'1\'} checked{/if} /><span class="form-switch-box"></span></label>';
                 break;
 
             case 'area':
-                $lines[] = '  <div class="form-area" x-data="douArea()" x-init="init($el)">';
+                $lines[] = '  <div class="form-area" x-data="douArea()" x-init="init($el)" data-default="' . $default . '">';
                 foreach (array('country', 'province', 'city', 'district') as $part) {
                     $lines[] = '   <select name="' . $fieldSlug . '[' . $part . ']" class="select" data-part="' . $part . '"></select>';
                 }
@@ -383,7 +384,7 @@ class FormService extends BaseService
                 $hintAttr = $inputType === 'date'
                     ? ' title="' . $placeholder . '"'
                     : ' placeholder="' . $placeholder . '"';
-                $lines[] = '  <input type="' . $inputType . '"' . ($type === 'number' ? ' step="any"' : '') . ' name="' . $fieldSlug . '"' . $hintAttr . ' />';
+                $lines[] = '  <input type="' . $inputType . '"' . ($type === 'number' ? ' step="any"' : '') . ' name="' . $fieldSlug . '"' . $hintAttr . ' value="' . $default . '" />';
                 break;
         }
 

@@ -185,6 +185,7 @@ class ProductService extends BaseService
             'description' => '',
             'image' => '',
             'sort' => '50',
+            'created_at' => date('Y-m-d H:i', time()),
             'price' => '0',
             'promote_price' => '0',
             'brand_id' => '',
@@ -234,7 +235,7 @@ class ProductService extends BaseService
             $content = attachment()->storeDraftContentImages('product', $content, 'admin', $adminId, $draftToken, 'content', '');
         }
         $data['content'] = $content;
-        $data['created_at'] = date('Y-m-d H:i', time());
+        $data['created_at'] = date('Y-m-d H:i', Util::toTimestamp(isset($data['created_at']) ? $data['created_at'] : '') ?: time());
 
         $data['operator_type'] = 'admin';
         $data['operator_id'] = $adminId;
@@ -310,6 +311,7 @@ class ProductService extends BaseService
         $product['img_list_html'] = attachment()->gallery('product', $id, 'gallery');
         $product['attach_list_html'] = attachment()->attachList('product', $id, 'attach');
         $product['model_list'] = $this->buildProductModelHtml($product['model'], $id);
+        $product['created_at'] = date('Y-m-d H:i', Util::toTimestamp(isset($product['created_at']) ? $product['created_at'] : '') ?: time());
         $product['item_content'] = $this->markdown->toHtml($product['content']);
 
         return $product;

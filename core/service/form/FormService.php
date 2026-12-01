@@ -31,7 +31,7 @@ if (!defined('IN_DOUCO')) {
  *   - 后台：`getFormList()` / `getFields()` 供列表与字段面板复用
  *
  * 只输出启用（status=1）的表单与字段，全部按 sort ASC, id ASC 排序；表单与字段的
- * name / content / placeholder / tip 已在服务端按当前语言翻译，读取方不需要再调 langValue。
+ * 名称、内容、占位提示、填写提示、默认值和可选项已在服务端按当前语言翻译。
  */
 class FormService extends BaseService
 {
@@ -208,17 +208,9 @@ class FormService extends BaseService
             return array();
         }
 
-        $rows = DB::table('form_field')->where('form_id', $formId)->order('sort ASC, id ASC')->select();
-        if (empty($rows)) {
-            return array();
-        }
+        $fields = $this->buildFieldsForForms(array($formId));
 
-        $fields = array();
-        foreach ($rows as $row) {
-            $fields[] = $this->normalizeFieldRow($row, $formId);
-        }
-
-        return $fields;
+        return isset($fields[$formId]) ? $fields[$formId] : array();
     }
 
     /**
@@ -376,7 +368,7 @@ class FormService extends BaseService
         foreach ($rows as $row) {
             $fieldIds[] = (int) $row['id'];
         }
-        language()->warmup('form_field', $fieldIds, 'name,placeholder,tip');
+        language()->warmup('form_field', $fieldIds, 'name,placeholder,tip,default_value,option');
 
         $built = array();
         foreach ($rows as $row) {
@@ -400,8 +392,13 @@ class FormService extends BaseService
         $fieldId = (int) $row['id'];
         $slug = isset($row['slug']) ? (string) $row['slug'] : '';
         $type = FormFieldSchema::normalizeType(isset($row['type']) ? $row['type'] : 'input');
-        $options = FormFieldSchema::parseOptions(isset($row['option']) ? $row['option'] : '');
-        $default = isset($row['default_value']) ? (string) $row['default_value'] : '';
+        $optionText = isset($row['option']) ? $row['option'] : '';
+        $supportsOptions = FormFieldSchema::supportsOptions($type);
+        if ($supportsOptions) {
+            $optionText = language()->langValue($optionText, 'form_field', $fieldId, 'option');
+        }
+        $options = FormFieldSchema::parseOptions($optionText);
+        $default = language()->langValue(isset($row['default_value']) ? (string) $row['default_value'] : '', 'form_field', $fieldId, 'default_value');
         $width = isset($row['width']) ? (int) $row['width'] : 12;
         if ($width < 1 || $width > 12) {
             $width = 12;
@@ -409,8 +406,11 @@ class FormService extends BaseService
 
         // 模板无法调用 in_array：选中态由服务端预算成 option_list
         $defaultList = $this->parseDefaultList($default);
+        if (($type === 'select' || $type === 'radio') && in_array($default, $options, true)) {
+            $defaultList = array($default);
+        }
         $optionList = array();
-        if (FormFieldSchema::supportsOptions($type)) {
+        if ($supportsOptions) {
             foreach ($options as $option) {
                 $optionList[] = array(
                     'value' => $option,

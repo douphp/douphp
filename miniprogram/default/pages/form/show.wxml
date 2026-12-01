@@ -19,17 +19,17 @@
          </picker>
         </block>
         <block wx:elif="{{elements.type == 'textarea'}}">
-         <textarea name="{{elements.slug}}" cols="83" rows="8" class="text-area"></textarea>
+         <textarea name="{{elements.slug}}" value="{{post_data[elements.slug]}}" cols="83" rows="8" class="text-area"></textarea>
         </block>
         <block wx:elif="{{elements.type == 'radio'}}">
          <radio-group data-name="{{elements.slug}}" bindchange="radioChange">
           <label wx:for="{{elements.option}}" wx:key="index" wx:for-item="value">
-           <radio value="{{value}}" checked="{{index == 0 ? true : false}}" />{{value}}
+           <radio value="{{value}}" checked="{{value === post_data[elements.slug]}}" />{{value}}
           </label>
          </radio-group>
         </block>
         <block wx:else>
-         <input type="text" name="{{elements.slug}}" size="60" class="text-input" />
+         <input type="text" name="{{elements.slug}}" value="{{post_data[elements.slug]}}" size="60" class="text-input" />
         </block>
        </view>
       </view>

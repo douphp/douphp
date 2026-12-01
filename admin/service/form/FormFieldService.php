@@ -86,7 +86,6 @@ class FormFieldService extends BaseService
         foreach ($fields as $field) {
             $fieldId = (int) $field['field_id'];
             $field['id'] = $fieldId;
-            $field['option_text'] = FormFieldSchema::joinOptions(isset($field['option']) && is_array($field['option']) ? $field['option'] : array());
             $field['required_text'] = !empty($field['required']) ? lang('yes') : lang('no');
             $field['edit_url'] = route('admin.form.field', array('form_id' => $formId, 'field_id' => $fieldId));
             $field['delete_url'] = route('admin.form.field.destroy', array('id' => $fieldId, 'form_id' => $formId));

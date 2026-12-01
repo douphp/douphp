@@ -147,17 +147,56 @@ p.cue {
 .pr {
   padding-right: 10px;
 }
-.mb-10 {
-  margin-bottom: 10px;
+.ml-10 {
+  margin-left: 10px;
 }
-.mb-20 {
-  margin-bottom: 20px;
+.ml-20 {
+  margin-left: 20px;
+}
+.ml-30 {
+  margin-left: 30px;
+}
+.ml-40 {
+  margin-left: 40px;
+}
+.ml-50 {
+  margin-left: 50px;
+}
+.mr-10 {
+  margin-right: 10px;
+}
+.mr-20 {
+  margin-right: 20px;
+}
+.mr-30 {
+  margin-right: 30px;
+}
+.mr-40 {
+  margin-right: 40px;
+}
+.mr-50 {
+  margin-right: 50px;
+}
+.mt-10 {
+  margin-top: 10px;
 }
 .mt-20 {
   margin-top: 20px;
 }
 .mt-30 {
-  margin-top: 20px;
+  margin-top: 30px;
+}
+.mt-40 {
+  margin-top: 40px;
+}
+.mt-50 {
+  margin-top: 50px;
+}
+.mb-10 {
+  margin-bottom: 10px;
+}
+.mb-20 {
+  margin-bottom: 20px;
 }
 .mb-30 {
   margin-bottom: 30px;
@@ -1360,6 +1399,93 @@ p.cue {
   background-color: #28b779;
   color: #fff;
 }
+.btn-pill {
+  display: inline-block;
+  height: 24px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid #c8c8c8;
+  border-radius: 12px;
+  background-color: #f5f5f5;
+  color: #0072c6;
+  font-size: 12px;
+  line-height: 22px;
+  vertical-align: middle;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+.btn-pill:hover {
+  border-color: #0072c6;
+  background-color: #0072c6;
+  color: #fff;
+}
+/* 10.1 胶囊开关 */
+.switch-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 24px;
+  padding: 0 10px 0 27px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background-color: #c9c9c9;
+  color: #fff;
+  font-size: 11px;
+  line-height: 24px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.2s ease;
+}
+.switch-pill[data-state="on"] {
+  justify-content: flex-start;
+  padding: 0 27px 0 10px;
+  background-color: #28b779;
+}
+.switch-pill:hover,
+.switch-pill[data-state="off"]:hover {
+  background-color: #bdbdbd;
+}
+.switch-pill[data-state="on"]:hover {
+  background-color: #21a369;
+}
+.switch-pill input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+.switch-pill.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: default;
+}
+.switch-pill-text {
+  pointer-events: none;
+}
+.switch-pill-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  transition: left 0.2s ease;
+}
+.switch-pill[data-state="on"] .switch-pill-knob {
+  left: calc(100% - 21px);
+}
+/* 悬停时保持显示当前状态文案，覆盖 .js-toggle:hover 的取反文案规则 */
+.switch-pill.js-toggle:hover .js-toggle-state {
+  display: block;
+}
 
 /* 11. Form Controls — 表单控件 */
 .input-sm {
@@ -1810,6 +1936,9 @@ select option.selected {
   border-collapse: collapse;
   color: #666666;
 }
+.table a {
+  color: #0072c6;
+}
 /* 固定表格布局：列宽均分，内置控件不会撑破容器（用于窄栏内的表单表格） */
 .table.table-fixed {
   table-layout: fixed;
@@ -1913,9 +2042,6 @@ select option.selected {
 .table tbody:target tr.table-group td {
   background-color: #fff7d6;
   border-color: #e6d290;
-}
-.table a {
-  color: #0072c6;
 }
 .table tr .action {
   display: none;

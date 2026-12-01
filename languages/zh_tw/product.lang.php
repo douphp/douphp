@@ -43,3 +43,4 @@ $_LANG['product_model'] = '型號';
 $_LANG['product_point'] = '消耗點數';
 $_LANG['product_content'] = '產品介紹';
 $_LANG['product_description'] = '產品描述';
+$_LANG['product_related_downloads'] = '相關下載';

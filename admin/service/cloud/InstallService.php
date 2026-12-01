@@ -1044,8 +1044,6 @@ class InstallService extends BaseService
                 'memory_limit' => (string) ini_get('memory_limit'),
             );
             $applyRecord = $this->writeApplyRecord($record);
-            $logs[] = '模块升级环境 PHP SAPI=' . $record['php_sapi']
-                . '，max_execution_time=' . $record['max_execution_time'] . '，memory_limit=' . $record['memory_limit'];
         }
         $wrong = $this->install($type, $cloudId, $mode, $version, isset($params['source']) && (string) $params['source'] === 'offline');
         if ($applyRecord !== '') {
