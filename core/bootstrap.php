@@ -118,8 +118,8 @@ require_once(CORE_PATH . 'autoload.php');
 // 判断传输协议。
 // 须在 autoload 之后：复用 Request::isSecureServer()，保证 HTTP 常量与 Request::isSecure()
 // 结论一致。仅采信服务器自身变量（HTTPS / SERVER_PORT / REQUEST_SCHEME）；X-Forwarded-Proto
-// 等转发头由客户端可伪造，仅当 REMOTE_ADDR 命中 config/security.php 的
-// security.trusted_proxies（反代 / CDN 终止 TLS 场景）时才采信。
+// 等转发头由客户端可伪造，仅当连接来自回环地址（本机反代，如 nginx → 127.0.0.1:80）或
+// REMOTE_ADDR 命中 config/security.php 的 security.trusted_proxies（反代 / CDN 终止 TLS）时才采信。
 $trustedProxies = array();
 if (file_exists($securityConfigFile = CONFIG_PATH . 'security.php')) {
     $securityConfig = include $securityConfigFile;

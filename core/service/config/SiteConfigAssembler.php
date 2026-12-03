@@ -62,7 +62,10 @@ class SiteConfigAssembler extends BaseService
             $config[$row['name']] = $row['value'];
         }
 
-        $_ROOT_URL = !empty($config['domain']) ? $config['domain'] : $rootUrl;
+        $configuredRootUrl = !empty($config['domain']) ? (string) $config['domain'] : '';
+        $_ROOT_URL = $configuredRootUrl !== ''
+            ? $this->alignRootUrlScheme($configuredRootUrl, $rootUrl)
+            : $rootUrl;
 
         if ($publicFormatting) {
             if (!empty($config['qq'])) {
@@ -125,6 +128,30 @@ class SiteConfigAssembler extends BaseService
         }
 
         return $config;
+    }
+
+    /**
+     * 让配置域名跟随当前请求协议：仅把 http:// 升级为 https://，不做反向降级。
+     *
+     * 反代终止 TLS 时（nginx → 127.0.0.1:80），历史数据里的 config.domain 可能仍是
+     * http://。若当前请求已判定为 HTTPS（$requestRootUrl 以 https:// 开头），
+     * 输出到模板 / API 的 root_url、home_url、theme_url 等统一升级为 https，
+     * 避免混合内容与错误跳转；不写库，保持站点设置原值。
+     *
+     * @param string $rootUrl 配置域名
+     * @param string $requestRootUrl 当前请求根 URL（用于判定协议）
+     * @return string
+     */
+    private function alignRootUrlScheme($rootUrl, $requestRootUrl)
+    {
+        $rootUrl = (string) $rootUrl;
+        if ($rootUrl === '' || stripos((string) $requestRootUrl, 'https://') !== 0) {
+            return $rootUrl;
+        }
+        if (stripos($rootUrl, 'http://') === 0) {
+            return 'https://' . substr($rootUrl, 7);
+        }
+        return $rootUrl;
     }
 
     /**

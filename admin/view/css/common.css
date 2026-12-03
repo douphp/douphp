@@ -1511,7 +1511,8 @@ p.cue {
   color: #ccc;
 }
 .input[readonly] {
-  background-color: #ddd;
+  border: 1px solid #ddd;
+  background-color: #E9E9E9;
 }
 .checkbox-group label {
   display: inline-block;
@@ -1784,7 +1785,7 @@ p.cue {
 .select {
   border: 1px solid #ccc;
   background-color: #f4f4f4;
-  padding: 5px 5px 5px 2px;
+  padding: 6px 6px 6px 3px;
   color: #666;
   font-size: 12px;
 }
@@ -1842,25 +1843,6 @@ select option.selected {
 .copytext:hover {
   background-color: #ddd;
 }
-.copytext .hint {
-  display: inline-block;
-  position: absolute;
-  top: -25px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #4caf50;
-  color: white;
-  white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  opacity: 0;
-  transition: opacity 0.2s ease-in;
-}
-.copytext .hint.show {
-  opacity: 1;
-}
-
 /* 13. Tab — 选项卡 */
 .tab .tab-nav {
   display: flex;
@@ -2122,6 +2104,17 @@ select option.selected {
 .form .form-item .cue {
   margin-top: 3px;
   margin-bottom: 10px;
+}
+/* Form — 表单内联高亮提示（风险确认等） */
+.form .form-highlight {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 12px;
+  background: #fcf9e8;
+  border-left: 4px solid #dba617;
+  color: #8a6d3b;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 /* Form — 提交详情：保留换行与长串折行、附件列表 */
@@ -3734,14 +3727,15 @@ select option.selected {
 .transfer .transfer-box {
   width: 220px;
   border: 1px solid #ccc;
-  background-color: #fff;
+  background-color: #f7f7f7;
 }
 .transfer .transfer-header {
   padding: 8px 10px;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid #e5e5e5;
   background-color: #f4f4f4;
-  color: #666;
-  font-weight: bold;
+  color: #777;
+  font-size: 12px;
+  font-weight: normal;
 }
 .transfer .transfer-data {
   height: 280px;
@@ -3756,11 +3750,12 @@ select option.selected {
   padding: 0 10px;
 }
 .transfer .transfer-data li:hover {
-  background-color: #f8f8f8;
+  background-color: #efefef;
 }
 .transfer .transfer-group {
-  background-color: #f2f4f7;
-  font-weight: bold;
+  color: #999;
+  font-size: 12px;
+  font-weight: normal;
 }
 .transfer .transfer-item label {
   display: block;
@@ -3785,9 +3780,9 @@ select option.selected {
   margin: 6px 0;
   padding: 0;
   line-height: 26px;
-  border: 1px solid #ddd;
+  border: 1px solid #ccc;
   background-color: #f4f4f4;
-  color: #666;
+  color: #777;
   cursor: pointer;
 }
 .transfer .transfer-btn:hover {
@@ -3904,6 +3899,50 @@ select option.selected {
 }
 .dou-toast.dou-toast-error {
   background-color: #ff4246;
+}
+
+/* 24.1 Tooltip — 锚定气泡提示（dou.tooltip.js，跟随触发元素） */
+.dou-tooltip {
+  position: fixed;
+  z-index: 1300;
+  max-width: 320px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background-color: #333;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  word-break: break-word;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.18s ease,
+    visibility 0.18s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.dou-tooltip.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+.dou-tooltip-arrow {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-color: #333;
+  transform: rotate(45deg);
+}
+.dou-tooltip.dou-tooltip-top .dou-tooltip-arrow {
+  bottom: -4px;
+}
+.dou-tooltip.dou-tooltip-bottom .dou-tooltip-arrow {
+  top: -4px;
+}
+.dou-tooltip.dou-tooltip-left .dou-tooltip-arrow {
+  right: -4px;
+}
+.dou-tooltip.dou-tooltip-right .dou-tooltip-arrow {
+  left: -4px;
 }
 
 /* 25. Row Disabled — 行内切换为停用/隐藏时的整行弱化（js-toggle 协议 data-off-row-class） */

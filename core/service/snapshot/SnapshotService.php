@@ -16,8 +16,8 @@ namespace Dou\Core\Service\Snapshot;
 
 use Dou\Core\Facade\DB;
 use Dou\Core\Facade\Zip;
-use Dou\Core\Infra\Database\DbDumpService;
 use Dou\Core\Infra\Database\DbDumpRestoreCheck;
+use Dou\Core\Infra\Database\DbDumpService;
 use Dou\Core\Support\FileHelper;
 
 if (!defined('IN_DOUCO')) {

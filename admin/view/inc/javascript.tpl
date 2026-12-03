@@ -15,6 +15,9 @@
 <script type="text/javascript" src="js/file.uploader.js"></script>
 <script type="text/javascript" src="js/update.badge.js"></script>
 <script type="text/javascript" src="js/dou.toast.js"></script>
+<script type="text/javascript" src="js/dou.tooltip.js"></script>
+<script type="text/javascript" src="js/dou.popover.js"></script>
+<script type="text/javascript" src="js/dou.copy.js"></script>
 <script type="text/javascript" src="js/list.enhance.js"></script>
 <script type="text/javascript" src="js/browser-md5-file.min.js"></script>
 <script>var cur = "{$nav.sidebar_active_id}";</script>

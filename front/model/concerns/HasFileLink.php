@@ -12,7 +12,6 @@
  * Release Date: 2026-09-08
  */
 
-
 namespace Dou\Front\Model\Concerns;
 
 if (!defined('IN_DOUCO')) {

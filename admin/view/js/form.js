@@ -6,8 +6,7 @@
  * 数量上限仅 gallery / file / checkbox（多选叫「最多可选数」，默认 0 不限）。切换类型时即时联动，
  * 编辑回填后初始化同步一次；被隐藏的属性块会同时 disabled，保证同名 limit 不会双值提交。
  *
- * 复制按钮带 data-copy（字段列表的 slug 等），点击后优先用 navigator.clipboard，旧浏览器回落
- * 隐藏 textarea + execCommand('copy')。
+ * 复制按钮统一由后台 dou.copy 组件处理（data-dou-copy），成功后就地浮出 tooltip 提示。
  *
  * 嵌入代码按钮带 data-code（表单列表的整段 HTML 示例），点击弹出模态框展示，
  * 可整段选中或一键复制到任意前台 .dwt 模板。
@@ -142,43 +141,6 @@
       slug = "form_" + slug;
     }
     return slug.slice(0, 60);
-  }
-
-  /**
-   * 复制文本：现代浏览器走异步剪贴板，其余走隐藏 textarea 方案
-   */
-  function copyText(text, done) {
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, function () {
-        fallbackCopy(text, done);
-      });
-      return;
-    }
-    fallbackCopy(text, done);
-  }
-
-  /**
-   * 兼容方案：临时 textarea + execCommand
-   */
-  function fallbackCopy(text, done) {
-    var textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "readonly");
-    textarea.style.position = "fixed";
-    textarea.style.top = "-1000px";
-    document.body.appendChild(textarea);
-    textarea.select();
-    try {
-      document.execCommand("copy");
-      if (typeof done === "function") {
-        done();
-      }
-    } catch (e) {
-      if (window.dou && dou.toast) {
-        dou.toast.error(lang("operation_failed", "操作失败"));
-      }
-    }
-    document.body.removeChild(textarea);
   }
 
   /**
@@ -326,19 +288,6 @@
       return false;
     });
 
-    $(document).on("click", ".js-copy", function () {
-      var text = $(this).attr("data-copy") || "";
-      if (!text) {
-        return false;
-      }
-      copyText(text, function () {
-        if (window.dou && dou.toast) {
-          dou.toast.success(lang("copy_success", "复制成功！"));
-        }
-      });
-      return false;
-    });
-
     // 嵌入代码：把当前表单的原生 HTML 示例弹出来，供开发者粘到任意前台模板。
     // 代码块（含末尾的 script 调用行）放最上方便于整段选中，说明文字统一排到下方。
     $(document).on("click", ".js-embed", function () {
@@ -373,12 +322,10 @@
           {
             text: lang("form_embed_copy", "复制代码"),
             className: "btn",
-            onClick: function () {
-              copyText(code, function () {
-                if (window.dou && dou.toast) {
-                  dou.toast.success(lang("copy_success", "复制成功！"));
-                }
-              });
+            onClick: function ($modal, done, fail, $el) {
+              if (window.dou && dou.copy) {
+                dou.copy(code, $el);
+              }
             },
           },
           {

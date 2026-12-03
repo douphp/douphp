@@ -81,7 +81,7 @@ class BackupService extends BaseService
      * 备份页：按表前缀列出库表及占用大小，供选择备份。
      *
      * @param string $prefix 表名前缀（与站点表前缀一致）
-     * @return array 数据表清单、实际存在的向量表清单和占用大小
+     * @return array 数据表清单、存在向量列的表清单和占用大小
      */
     public function buildTableList($prefix)
     {
@@ -91,10 +91,11 @@ class BackupService extends BaseService
         foreach ((array) Config::get('system.backup_vector_tables', array()) as $name) {
             $vector_names[$prefix . $name] = true;
         }
+        $vector_columns = $this->readVectorTables(array_keys($vector_names));
         $totalsize = 0;
         $query = DB::query("SHOW TABLE STATUS LIKE '" . $prefix . "%'");
         while ($table = DB::fetchArray($query)) {
-            $table['vector_backup'] = isset($table['Engine'], $vector_names[$table['Name']]);
+            $table['vector_backup'] = isset($table['Engine'], $vector_columns[$table['Name']]);
             if ($table['vector_backup']) {
                 $vector_tables[] = $table['Name'];
             }
@@ -108,6 +109,35 @@ class BackupService extends BaseService
         $totalsize = ceil($totalsize / 1024);
 
         return array('table_list' => $table_list, 'vector_tables' => $vector_tables, 'totalsize' => $totalsize);
+    }
+
+    /**
+     * 取当前库中确实建有向量列的表名集合。
+     *
+     * 仅当库内核支持向量、且表已建立 VECTOR 列时才视为向量表；不支持向量的环境里
+     * 配置中的这些表只是普通表，备份页不应再提示「可存储向量的表」相关操作。
+     *
+     * @param array $names 待检查的完整表名
+     * @return array 表名 => true
+     */
+    protected function readVectorTables(array $names)
+    {
+        if (!$names) {
+            return array();
+        }
+        $quoted = array();
+        foreach ($names as $name) {
+            $quoted[] = "'" . DB::escapeString($name) . "'";
+        }
+        $result = DB::query('SELECT DISTINCT TABLE_NAME AS table_name FROM INFORMATION_SCHEMA.COLUMNS'
+            . ' WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_SCHEMA = BINARY DATABASE()'
+            . " AND LOWER(DATA_TYPE) = 'vector' AND TABLE_NAME IN (" . implode(',', $quoted) . ')');
+        $tables = array();
+        while ($row = DB::fetchArray($result)) {
+            $tables[$row['table_name']] = true;
+        }
+
+        return $tables;
     }
 
     /**

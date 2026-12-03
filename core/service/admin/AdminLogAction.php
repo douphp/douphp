@@ -89,6 +89,9 @@ class AdminLogAction
     /** 业务联动重放 / 补发（如订单付款后联动积分 / 分销 / 会员升级的手动补发） */
     const REPLAY = '[REPLAY]';
 
+    /** 导出业务数据 */
+    const EXPORT = '[EXPORT]';
+
     /**
      * 所有 action 候选（按定义顺序），供后台筛选下拉 / 白名单校验使用。
      *
@@ -115,6 +118,7 @@ class AdminLogAction
             self::RESTORE,
             self::CACHE_CLEAR,
             self::REPLAY,
+            self::EXPORT,
         );
     }
 

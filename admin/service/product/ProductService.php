@@ -161,9 +161,9 @@ class ProductService extends BaseService
      *
      * 分类、品牌、会员价等周边数据由 Controller 另行 assign。
      *
-     * @param string|int $itemId     预分配的商品 id（与上传图库等一致）
-     * @param string     $draftToken 新建页草稿 token，传入时按草稿回显相册与附件
-     * @param int        $adminId    当前管理员 id，草稿查询需与上传者匹配
+     * @param string|int $itemId 预分配的商品 id（与上传图库等一致）
+     * @param string $draftToken 新建页草稿 token，传入时按草稿回显相册与附件
+     * @param int $adminId 当前管理员 id，草稿查询需与上传者匹配
      * @return array
      */
     public function buildProductDefaultData($itemId, $draftToken = '', $adminId = 0)

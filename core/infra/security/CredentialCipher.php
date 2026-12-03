@@ -14,8 +14,6 @@
 
 namespace Dou\Core\Infra\Security;
 
-use Dou\Core\Facade\DB;
-
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
 }
@@ -51,42 +49,6 @@ class CredentialCipher
             $legacySecret = self::legacySecret();
             if ($legacySecret !== '') {
                 $this->legacyKey = self::deriveKey($legacySecret);
-            }
-        }
-    }
-
-    /**
-     * 将库内 AI 凭据从明文或旧密钥密文迁到当前 DOU_APP_KEY。
-     *
-     * @return void
-     */
-    public static function rewrapStoredCredentials()
-    {
-        self::ensureLegacyShellConstant();
-
-        if (!DB::tableExist('ai_key')) {
-            return;
-        }
-
-        $cipher = new self();
-        foreach ((array) DB::table('ai_key')->field('id, api_key, config')->select() as $row) {
-            $update = array();
-            foreach (array('api_key', 'config') as $field) {
-                $value = isset($row[$field]) ? (string) $row[$field] : '';
-                if ($value === '') {
-                    continue;
-                }
-                try {
-                    $next = $cipher->rewrapIfNeeded($value, self::CREDENTIAL_COLUMN_BYTES);
-                } catch (\RuntimeException $e) {
-                    continue;
-                }
-                if ($next !== $value) {
-                    $update[$field] = $next;
-                }
-            }
-            if ($update) {
-                DB::table('ai_key')->where('id', (int) $row['id'])->data($update)->update();
             }
         }
     }
@@ -208,23 +170,6 @@ class CredentialCipher
         }
 
         return $secret;
-    }
-
-    /**
-     * upgrade/ 不走 InitTrait，进程里没有 DOU_SHELL；从 dou_config.hash_code 补上，否则旧密文无法重包。
-     *
-     * @return void
-     */
-    private static function ensureLegacyShellConstant()
-    {
-        if (defined('DOU_SHELL')) {
-            return;
-        }
-
-        $hashCode = trim((string) DB::table('config')->where('name', 'hash_code')->value('value'));
-        if ($hashCode !== '') {
-            define('DOU_SHELL', $hashCode);
-        }
     }
 
     /**

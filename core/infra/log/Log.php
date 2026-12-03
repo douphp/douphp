@@ -16,6 +16,7 @@ namespace Dou\Core\Infra\Log;
 
 use Dou\Core\Facade\Session;
 use Dou\Core\Support\Num;
+use Dou\Core\Web\Http\ApiResponse;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -127,13 +128,6 @@ class Log
      * @var array
      */
     protected static $enabledChannels = array();
-
-    /**
-     * 请求级 request_id（单次请求内复用）
-     *
-     * @var string
-     */
-    protected static $requestId = '';
 
     /**
      * 同类日志采样率（0~1，1 表示不过滤）
@@ -301,6 +295,54 @@ class Log
      */
     public static function write($level, $message, array $context = [])
     {
+        static::writeRecord($level, $message, $context);
+    }
+
+    /**
+     * 写入订单链路事件，仅接收可安全落盘的结构化字段。
+     *
+     * @param string $event 事件名称
+     * @param array $context 订单、支付、售后或任务上下文
+     * @param string $level 日志级别
+     * @return void
+     */
+    public static function orderEvent($event, array $context = array(), $level = self::INFO)
+    {
+        if (!is_string($event) || !preg_match('/^[a-z][a-z0-9_]{1,63}$/D', $event)) {
+            return;
+        }
+
+        $fields = array('order_id', 'order_sn', 'payment_sn', 'refund_sn', 'aftersale_id', 'aftersale_sn',
+            'operator_type', 'operator_id', 'source', 'channel', 'client', 'gateway', 'status', 'from_status',
+            'to_status', 'reason_code', 'reason', 'result', 'currency', 'amount', 'run_id', 'duration_ms', 'scanned',
+            'succeeded', 'closed', 'cancelled', 'skipped', 'failed', 'pending', 'aftersales', 'finalized',
+            'retryable', 'count', 'error_code', 'payment_id', 'module', 'stage', 'processed', 'expired', 'checkout_key');
+        $safe = array('channel' => 'order', 'event' => $event);
+        foreach ($fields as $field) {
+            if ($field === 'channel' || !isset($context[$field])) {
+                continue;
+            }
+            $value = $context[$field];
+            if (is_int($value) || is_float($value) || is_bool($value)
+                || (is_string($value) && preg_match('/^[a-zA-Z0-9_.:-]{1,80}$/D', $value))) {
+                $safe[$field] = $value;
+            }
+        }
+
+        static::writeRecord($level, $event, $safe, true);
+    }
+
+    /**
+     * 按运行配置写入一条日志。
+     *
+     * @param string $level 日志级别
+     * @param string $message 日志消息
+     * @param array $context 日志上下文
+     * @param bool $orderEvent 是否为订单事件
+     * @return void
+     */
+    private static function writeRecord($level, $message, array $context, $orderEvent = false)
+    {
         $level = strtolower((string) $level);
 
         if (!static::$enabled) {
@@ -311,7 +353,8 @@ class Log
             return;
         }
 
-        if (static::$levelWeights[$level] < static::$levelWeights[static::$minLevel]) {
+        if (static::$levelWeights[$level] < static::$levelWeights[static::$minLevel]
+            && !($orderEvent && $level === self::INFO)) {
             return;
         }
 
@@ -330,6 +373,9 @@ class Log
 
         if (static::$autoContextEnabled) {
             $context = static::appendAutoContext($context);
+        }
+        if ($orderEvent) {
+            unset($context['request_uri'], $context['ip']);
         }
 
         $context = static::normalizeContextForOutput($context);
@@ -430,13 +476,13 @@ class Log
     {
         $out = array();
         foreach ($context as $key => $value) {
-            if (is_array($value)) {
-                $out[$key] = static::redactSensitive($value);
+            if (static::isSensitiveKey((string) $key)) {
+                $out[$key] = $value === null || $value === '' ? $value : self::REDACTED;
                 continue;
             }
 
-            if (static::isSensitiveKey((string) $key)) {
-                $out[$key] = is_scalar($value) && (string) $value !== '' ? self::REDACTED : $value;
+            if (is_array($value)) {
+                $out[$key] = static::redactSensitive($value);
                 continue;
             }
 
@@ -594,12 +640,7 @@ class Log
      */
     protected static function getRequestId()
     {
-        if (static::$requestId !== '') {
-            return static::$requestId;
-        }
-
-        static::$requestId = substr(md5(uniqid('', true) . mt_rand()), 0, 16);
-        return static::$requestId;
+        return ApiResponse::requestId();
     }
 
     /**

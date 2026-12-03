@@ -631,6 +631,7 @@ $_LANG['admin_log_action_backup'] = '備份';
 $_LANG['admin_log_action_restore'] = '還原';
 $_LANG['admin_log_action_cache_clear'] = '清快取';
 $_LANG['admin_log_action_replay'] = '重放';
+$_LANG['admin_log_action_export'] = '匯出';
 
 // 資料備份
 $_LANG['miniprogram'] = '微信小程式';

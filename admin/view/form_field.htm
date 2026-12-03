@@ -184,7 +184,7 @@
          <tr{if $row.id eq $field.id} class="active"{/if}>
           <td><a href="{$row.edit_url}">{$row.name}</a></td>
           <td class="form-field-slug-cell">
-           <a href="javascript:;" class="js-copy form-field-slug" data-copy="{$row.slug}" title="{$lang.form_field_slug_copy_cue}">{$row.slug}</a>
+           <a href="javascript:;" class="form-field-slug" data-dou-copy="{$row.slug}" data-dou-tooltip="{$lang.form_field_slug_copy_cue}">{$row.slug}</a>
           </td>
           <td class="text-center">{$row.type_name}</td>
           <td class="text-center">{$row.required_text}</td>

@@ -404,7 +404,7 @@ echo "</body></html>";
         $field = (string) $field;
         // 仅允许列表页使用的布尔开关字段，避免通用入口被构造为改价/改库存等写操作。
         $allowedFields = array('status', 'hot');
-        if ($module === '' || !DB::tableExist($module)) {
+        if ($module === '' || $module === 'chat' || !DB::tableExist($module)) {
             return null;
         }
         if (!in_array($field, $allowedFields, true) || !DB::fieldExist($module, $field)) {

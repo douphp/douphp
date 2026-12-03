@@ -603,6 +603,12 @@ class Init
         $features['box'] = true;
         $features['fragment'] = true;
         $engine->assign('features', $features);
+        // 右侧客服挂件与 /chat 同源：都对应默认应用，没有启用中的默认应用时入口视为停用（模板不输出挂件）
+        $chatWidgetVisible = false;
+        if (!empty($features['chat']) && !empty($site['show_customer'])) {
+            $chatWidgetVisible = DB::table('chat')->where('status', 1)->where('is_default', 1)->exists();
+        }
+        $engine->assign('chat_widget_visible', $chatWidgetVisible);
         $engine->assign('link_list', class_exists(Link::class) ? Link::linkList() : array());
         $engine->assign('lang_menu', $langMenu);
         $engine->assign('generator', 'DouPHP v2.0');

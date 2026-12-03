@@ -54,18 +54,10 @@ class PaymentNotifyController
         try {
             $result = $provider->notify(new PaymentCallbackPayload($pluginId, $data, $request->rawBody(), $request->headers()));
         } catch (\Exception $e) {
-            Log::error('payment notify exception: ' . $e->getMessage(), array(
-                'channel' => 'pay',
-                'plugin' => $pluginId,
-                'exception' => get_class($e),
-            ));
+            Log::orderEvent('payment_notify_failed', array('source' => 'api', 'gateway' => $pluginId, 'reason' => 'handler_exception'), 'error');
             return $this->respond('fail', 500);
         } catch (\Throwable $e) {
-            Log::error('payment notify error: ' . $e->getMessage(), array(
-                'channel' => 'pay',
-                'plugin' => $pluginId,
-                'exception' => get_class($e),
-            ));
+            Log::orderEvent('payment_notify_failed', array('source' => 'api', 'gateway' => $pluginId, 'reason' => 'handler_error'), 'error');
             return $this->respond('fail', 500);
         }
 

@@ -1006,15 +1006,21 @@ class Request
     /**
      * 当前请求的 REMOTE_ADDR 是否来自可信代理。
      *
+     * 回环地址（127.0.0.0/8、::1）视为本机反代自动信任：后端只监听回环时，
+     * 转发头只可能由本机代理写入。其余场景仍须命中 trusted_proxies。
+     *
      * @return bool
      */
     private function isFromTrustedProxy()
     {
-        if (empty(self::$trustedProxies)) {
-            return false;
-        }
         $remote = isset($this->server['REMOTE_ADDR']) ? (string) $this->server['REMOTE_ADDR'] : '';
-        if ($remote === '') {
+
+        // 本机反代（如 nginx → 127.0.0.1:80）
+        if (self::isLoopbackAddress($remote)) {
+            return true;
+        }
+
+        if (empty(self::$trustedProxies) || $remote === '') {
             return false;
         }
         foreach (self::$trustedProxies as $proxy) {
@@ -1056,6 +1062,28 @@ class Request
         }
         $mask = chr(0xff << (8 - $remainder) & 0xff);
         return (substr($ipBin, $bytes, 1) & $mask) === (substr($subnetBin, $bytes, 1) & $mask);
+    }
+
+    /**
+     * 是否为回环地址（127.0.0.0/8、::1、::ffff:127.x.x.x）。
+     *
+     * @param string $ip
+     * @return bool
+     */
+    private static function isLoopbackAddress($ip)
+    {
+        $ip = strtolower(trim((string) $ip));
+        if ($ip === '') {
+            return false;
+        }
+        if ($ip === '::1') {
+            return true;
+        }
+        if (strpos($ip, '::ffff:') === 0) {
+            $ip = substr($ip, 7);
+        }
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+            && strpos($ip, '127.') === 0;
     }
 
     /**
@@ -1159,7 +1187,8 @@ class Request
      *
      * 判定顺序：
      *   1) 服务器自身变量：HTTPS / SERVER_PORT=443 / REQUEST_SCHEME
-     *   2) 仅当 REMOTE_ADDR 命中可信代理名单时，采信 X-Forwarded-Proto
+     *   2) 转发头 X-Forwarded-Proto：仅当 REMOTE_ADDR / SERVER_ADDR 为回环地址（本机反代），
+     *      或 REMOTE_ADDR 命中可信代理名单时采信
      *
      * @param array $server $_SERVER 快照
      * @param array $trustedProxies 可信反向代理名单（精确 IP 或 CIDR）
@@ -1177,19 +1206,21 @@ class Request
             return true;
         }
 
-        // 转发头可被客户端伪造：仅当请求确实来自我方可信代理时才采信。
-        if (empty($trustedProxies) || empty($server['HTTP_X_FORWARDED_PROTO'])) {
+        // 转发头可被客户端伪造：仅在请求确实来自本机反代或可信代理时才采信。
+        // 回环连接（面板常见的 nginx 终止 TLS → 本机 Apache/PHP-FPM）即使未配置
+        // trusted_proxies 也可信任；mod_remoteip 改写 REMOTE_ADDR 后仍可由 SERVER_ADDR 识别。
+        if (empty($server['HTTP_X_FORWARDED_PROTO'])) {
             return false;
         }
         $remote = isset($server['REMOTE_ADDR']) ? (string) $server['REMOTE_ADDR'] : '';
-        if ($remote === '') {
-            return false;
-        }
-        $fromProxy = false;
-        foreach ($trustedProxies as $proxy) {
-            if (self::ipMatches($remote, (string) $proxy)) {
-                $fromProxy = true;
-                break;
+        $serverAddr = isset($server['SERVER_ADDR']) ? (string) $server['SERVER_ADDR'] : '';
+        $fromProxy = self::isLoopbackAddress($remote) || self::isLoopbackAddress($serverAddr);
+        if (!$fromProxy && !empty($trustedProxies) && $remote !== '') {
+            foreach ($trustedProxies as $proxy) {
+                if (self::ipMatches($remote, (string) $proxy)) {
+                    $fromProxy = true;
+                    break;
+                }
             }
         }
         if (!$fromProxy) {
