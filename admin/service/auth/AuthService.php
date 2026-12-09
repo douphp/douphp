@@ -19,7 +19,7 @@ use Dou\Core\Facade\DB;
 use Dou\Core\Facade\Session;
 use Dou\Core\Foundation\Auth\StatefulGuardContract;
 use Dou\Core\Service\BaseService;
-use Dou\Core\Support\Str;
+use Dou\Core\Infra\Security\Captcha;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -35,7 +35,7 @@ if (!defined('IN_DOUCO')) {
  * - 身份解析：{@see id()} / {@see user()} / {@see check()} / {@see guest()}
  * - 登录写入：{@see attempt()} / {@see login()} / {@see logout()}
  * - Init 期会话恢复：{@see restoreFromSession()}
- * - 登录前置检测（编排层使用）：{@see ipRateLimited()} / {@see isLocked()} / {@see lockSecondsRemaining()}
+ * - 登录前置检测（编排层使用）：{@see lockSecondsRemaining()}
  *
  * 编排（验证码 / 提示文案 / event 触发 / cache 清理 / redirect）由
  * {@see \Dou\Admin\Service\Login\AdminLoginFlow} 串接，本类**不**承担。
@@ -104,12 +104,7 @@ class AuthService extends BaseService implements StatefulGuardContract
     /**
      * 凭据登录尝试。
      *
-     * 仅承担「校验凭据 → 写入主体登录态」核心动作；不做验证码、IP 限流以外的
-     * 编排逻辑（这些由 {@see \Dou\Admin\Service\Login\AdminLoginFlow} 处理）。
-     *
-     * IP 限流命中、账号锁定、用户不存在、密码错误均返回 false；
-     * 编排层应在调用前用 {@see ipRateLimited()} / {@see isLocked()} 等方法
-     * 做预检以输出具体提示。
+     * 校验密码后在行锁内复核凭据版本，并更新登录失败状态。
      *
      * @param array $credentials username / password
      * @param bool $remember 是否同时发放 remember-me 续登凭证
@@ -125,31 +120,49 @@ class AuthService extends BaseService implements StatefulGuardContract
             return false;
         }
 
-        if ($this->ipRateLimited((string) $ip)) {
+        $model = Manager::findByUsername($username);
+        if (!$model) {
+            return false;
+        }
+        $user = $model->getAttributes();
+        if (!empty($user['login_locked_at']) && strtotime($user['login_locked_at']) > time()) {
+            return false;
+        }
+        $stored = (string) $user['password'];
+        $legacy = strlen($stored) === 32 && ctype_xdigit($stored);
+        $valid = self::verifyStoredPassword($password, $stored);
+        $upgraded = $valid && $legacy && strlen($password) <= 72 && strpos($password, "\0") === false
+            ? password_hash($password, PASSWORD_BCRYPT) : false;
+
+        $verified = DB::transaction(function () use ($user, $stored, $valid, $upgraded) {
+            $current = DB::table('admin')->where('id', $user['id'])->lock()->find();
+            if (!$current || $current['username'] !== $user['username'] || $current['password'] !== $stored) {
+                return null;
+            }
+            $now = time();
+            $lockedUntil = $current['login_locked_at'] ? strtotime($current['login_locked_at']) : 0;
+            if ($lockedUntil > $now) {
+                return null;
+            }
+            if (!$valid) {
+                $failCount = ($lockedUntil ? 0 : (int) $current['login_fail_count']) + 1;
+                Manager::updateLoginFailState($current['id'], $failCount, $failCount >= 5 ? $now + 900 : 0);
+                return null;
+            }
+            if ($upgraded !== false) {
+                if (DB::table('admin')->where('id', $current['id'])->update(array('password' => $upgraded)) !== 1) {
+                    return null;
+                }
+                $current['password'] = $upgraded;
+            }
+            Manager::resetLoginFailState($current['id']);
+            return $current;
+        });
+        if (!$verified) {
             return false;
         }
 
-        $userModel = Manager::findByUsername($username);
-        if (!$userModel) {
-            return false;
-        }
-        $user = $userModel->getAttributes();
-
-        if ($this->isLocked($user['id'])) {
-            return false;
-        }
-
-        if (!$this->verifyPassword($password, $user)) {
-            $this->recordLoginFail($user['id']);
-            return false;
-        }
-
-        $userModel = Manager::find($user['id']);
-        if (!$userModel) {
-            // 竞态：密码校验后该行被删除 / 不可读。login(array $user) 收 null 会 TypeError，直接判失败。
-            return false;
-        }
-        $this->login($userModel->getAttributes(), $remember, (string) $ip);
+        $this->login($verified, $remember, (string) $ip);
 
         return true;
     }
@@ -164,17 +177,18 @@ class AuthService extends BaseService implements StatefulGuardContract
      */
     public function login(array $user, $remember = false, $ip = '')
     {
-        session_regenerate_id(true);
+        if (!session_regenerate_id(true)) {
+            throw new \RuntimeException('admin_session_regenerate_failed');
+        }
 
         Session::set('admin_id', $user['id']);
         Session::set('shell', md5($user['username'] . $user['password'] . DOU_SHELL));
         Session::set('ontime', time());
 
-        Manager::resetLoginFailState($user['id']);
         Manager::updateLastLogin($user['id'], (string) $ip, time());
 
         if ($remember) {
-            $this->issueRememberToken($user['id']);
+            $this->issueRememberToken($user);
         }
 
         $this->hydrate($this->buildAdminPayload($user));
@@ -187,9 +201,17 @@ class AuthService extends BaseService implements StatefulGuardContract
      */
     public function logout()
     {
-        Session::clear();
-        setcookie(DOU_TOKEN, '', time() - 3600, '/', '', IS_HTTPS, true);
-        $this->reset();
+        try {
+            if (isset($_COOKIE[DOU_TOKEN]) && is_string($_COOKIE[DOU_TOKEN])) {
+                DB::table('admin')->where('token', hash('sha256', $_COOKIE[DOU_TOKEN]))
+                    ->update(array('token' => '', 'token_expires_at' => null));
+            }
+        } finally {
+            unset($_COOKIE[DOU_TOKEN]);
+            Session::clear();
+            $this->writeRememberCookie('', time() - 3600);
+            $this->reset();
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -207,6 +229,11 @@ class AuthService extends BaseService implements StatefulGuardContract
      */
     public function restoreFromSession($ip = '')
     {
+        if (Session::has('admin_id') && time() - (int) Session::get('ontime', 0) > 604800) {
+            $this->logout();
+            return null;
+        }
+
         $this->tryRememberLogin((string) $ip);
 
         $adminId = intval(Session::get('admin_id', 0));
@@ -218,7 +245,7 @@ class AuthService extends BaseService implements StatefulGuardContract
             return null;
         }
 
-        $this->touchSession();
+        Session::set('ontime', time());
 
         $payload = $this->buildAdminPayload($admin);
         $this->hydrate($payload);
@@ -263,20 +290,6 @@ class AuthService extends BaseService implements StatefulGuardContract
     // ---------------------------------------------------------------------
     // 登录前置检测（供编排层 AdminLoginFlow 调用）
     // ---------------------------------------------------------------------
-
-    /**
-     * 当前请求 IP 是否处于登录失败限流期。
-     *
-     * @param string $ip 客户端 IP，由编排层显式传入
-     * @param int $limit 失败阈值
-     * @param int $window 时间窗（秒）
-     * @return bool
-     */
-    public function ipRateLimited($ip, $limit = 10, $window = 600)
-    {
-        $since = time() - $window;
-        return Manager::countLoginFailuresByIp((string) $ip, $since) >= $limit;
-    }
 
     /**
      * 指定管理员是否处于账号锁定期。
@@ -347,22 +360,6 @@ class AuthService extends BaseService implements StatefulGuardContract
     }
 
     /**
-     * 刷新后台会话心跳，超时时清空会话。
-     *
-     * @param int $timeout
-     * @return void
-     */
-    private function touchSession($timeout = 604800)
-    {
-        $ontime = (int) Session::get('ontime', 0);
-        if (time() - $ontime > $timeout) {
-            Session::clear();
-        } else {
-            Session::set('ontime', time());
-        }
-    }
-
-    /**
      * 尝试通过 remember_token Cookie 自动登录。
      *
      * 续登成功后会一并补发 CSRF 静态令牌（static_admin），保证 PHP session 文件
@@ -378,83 +375,100 @@ class AuthService extends BaseService implements StatefulGuardContract
         if (Session::has('admin_id')) {
             return;
         }
-        if (!isset($_COOKIE[DOU_TOKEN])) {
+        if (!isset($_COOKIE[DOU_TOKEN]) || !is_string($_COOKIE[DOU_TOKEN])) {
             return;
         }
 
         $tokenHash = hash('sha256', $_COOKIE[DOU_TOKEN]);
         $user = DB::table('admin')->where('token', $tokenHash)->find();
-        $tokenExpiresAt = ($user && $user['token_expires_at']) ? strtotime((string) $user['token_expires_at']) : false;
-
-        if ($user && $tokenExpiresAt !== false && $tokenExpiresAt > time()) {
-            Session::set('admin_id', $user['id']);
-            Session::set('shell', md5($user['username'] . $user['password'] . DOU_SHELL));
-            Session::set('ontime', time());
-
-            // 补发 CSRF 静态令牌，避免续登会话因缺 token 触发"非法操作"
-            csrf()->generate('static_admin');
-
-            DB::table('admin')
-                ->where('id', $user['id'])
-                ->update(array('last_login' => time(), 'last_ip' => (string) $ip));
-        } else {
-            setcookie(DOU_TOKEN, '', time() - 3600, '/', '', IS_HTTPS, true);
-        }
-    }
-
-    /**
-     * 校验输入密码；若库内为历史 md5 散列则即时升级为 bcrypt。
-     *
-     * @param string $passwordInput
-     * @param array $user
-     * @return bool
-     */
-    private function verifyPassword($passwordInput, array $user)
-    {
-        $stored = isset($user['password']) ? (string) $user['password'] : '';
-
-        if (strlen($stored) == 32 && ctype_xdigit($stored)) {
-            if (md5($passwordInput) === $stored) {
-                Manager::updatePasswordHash($user['id'], password_hash($passwordInput, PASSWORD_BCRYPT));
-                return true;
-            }
-            return false;
-        }
-
-        return password_verify($passwordInput, $stored);
-    }
-
-    /**
-     * 记录登录失败次数；达阈值时锁定 15 分钟。
-     *
-     * @param int $adminId
-     * @return void
-     */
-    private function recordLoginFail($adminId)
-    {
-        $userModel = Manager::find((int) $adminId);
-        $user = $userModel ? $userModel->getAttributes() : null;
-        if (!$user) {
+        $expires = $user && $user['token_expires_at'] ? strtotime($user['token_expires_at']) : false;
+        if ($expires === false || $expires <= time()) {
+            $this->writeRememberCookie('', time() - 3600);
             return;
         }
 
-        $failCount = intval($user['login_fail_count']) + 1;
-        $lockTime = $failCount >= 5 ? time() + 900 : 0;
-        Manager::updateLoginFailState((int) $adminId, $failCount, $lockTime);
+        $token = bin2hex(Captcha::verificationRandomBytes(32));
+        $updated = DB::table('admin')->where('id', $user['id'])->where('token', $tokenHash)
+            ->where('token_expires_at', $user['token_expires_at'])->where('token_expires_at', '>', date('Y-m-d H:i:s'))
+            ->update(array('token' => hash('sha256', $token), 'last_login' => time(), 'last_ip' => (string) $ip));
+        if ($updated !== 1) {
+            return;
+        }
+
+        if (!session_regenerate_id(true)) {
+            throw new \RuntimeException('admin_session_regenerate_failed');
+        }
+        Session::set('admin_id', $user['id']);
+        Session::set('shell', md5($user['username'] . $user['password'] . DOU_SHELL));
+        Session::set('ontime', time());
+        csrf()->generate('static_admin');
+        $this->writeRememberCookie($token, $expires);
     }
 
     /**
-     * 发放 remember-me 续登凭证（30 天）。
+     * 校验后台现有密码，兼容旧版 MD5 散列。
      *
-     * @param int $adminId
+     * @param string $password 输入密码
+     * @param string $stored 已存散列
+     * @return bool
+     */
+    public static function verifyStoredPassword($password, $stored)
+    {
+        return strlen($stored) === 32 && ctype_xdigit($stored)
+            ? hash_equals(strtolower($stored), md5($password))
+            : password_verify($password, $stored);
+    }
+
+    /**
+     * 校验后台新密码的字符数及 bcrypt 字节上限。
+     *
+     * @param string $password 输入密码
+     * @return bool
+     */
+    public static function validNewPassword($password)
+    {
+        return is_string($password) && strlen($password) <= 72 && strpos($password, "\0") === false
+            && preg_match('/\A.{8,}\z/us', $password) === 1;
+    }
+
+    /**
+     * 为已经校验的密码版本发放 30 天续登凭证。
+     *
+     * @param array $user 管理员记录
      * @return void
      */
-    private function issueRememberToken($adminId)
+    private function issueRememberToken(array $user)
     {
-        $token = Str::randomHex();
-        $tokenHash = hash('sha256', $token);
-        $tokenExpire = time() + 30 * 24 * 3600;
-        Manager::updateRememberToken((int) $adminId, $tokenHash, $tokenExpire);
-        setcookie(DOU_TOKEN, $token, $tokenExpire, '/', '', IS_HTTPS, true);
+        $token = bin2hex(Captcha::verificationRandomBytes(32));
+        $expires = time() + 30 * 24 * 3600;
+        $updated = DB::table('admin')->where('id', $user['id'])->where('password', $user['password'])
+            ->update(array('token' => hash('sha256', $token), 'token_expires_at' => date('Y-m-d H:i:s', $expires)));
+        if ($updated === 1) {
+            $this->writeRememberCookie($token, $expires);
+        }
+    }
+
+    /**
+     * 设置后台续登 Cookie，并清理旧版根路径 Cookie。
+     *
+     * @param string $token 续登凭证
+     * @param int $expires 过期时间戳
+     * @return void
+     */
+    private function writeRememberCookie($token, $expires)
+    {
+        setcookie(DOU_TOKEN, '', time() - 3600, '/', '', IS_HTTPS, true);
+        $path = parse_url(ADMIN_URL, PHP_URL_PATH);
+        if (version_compare(PHP_VERSION, '7.3.0', '>=')) {
+            setcookie(DOU_TOKEN, $token, array(
+                'expires' => $expires,
+                'path' => $path,
+                'secure' => IS_HTTPS,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ));
+        } else {
+            setcookie(DOU_TOKEN, $token, $expires, $path . '; samesite=lax', '', IS_HTTPS, true);
+        }
     }
 }

@@ -66,6 +66,23 @@ class ThrottleStore
     }
 
     /**
+     * 原子占用一次性状态，存储失败时显式返回 null。
+     *
+     * @param string $key 状态键
+     * @param int $expiresAt 失效时间戳
+     * @return bool|null 已占用、重复或存储失败
+     */
+    public function claim($key, $expiresAt)
+    {
+        return $this->withLock($key, function ($data) use ($expiresAt) {
+            if (is_array($data) && (int) $data['reset'] > time()) {
+                return array(null, false);
+            }
+            return array(array('count' => 1, 'reset' => (int) $expiresAt), true);
+        }, true);
+    }
+
+    /**
      * 原子计数：未达到上限则自增并返回 true；达到上限返回 false（不自增）。
      *
      * 供分钟限流使用，替代 tooMany() + hit() 的非原子组合。
@@ -254,9 +271,10 @@ class ThrottleStore
      *
      * @param string $key
      * @param callable $callback
+     * @param bool $strict 是否拒绝损坏的已有状态
      * @return mixed|null
      */
-    private function withLock($key, $callback)
+    private function withLock($key, $callback, $strict = false)
     {
         $guard = $this->directoryLock(LOCK_SH);
         if ($guard === false) {
@@ -283,16 +301,19 @@ class ThrottleStore
                 }
             }
 
+            if ($strict && ($raw === false || ($raw !== '' && (!is_array($data) || !isset($data['reset'], $data['count']))))) {
+                return null;
+            }
             $out = $callback($data);
             $newData = (is_array($out) && array_key_exists(0, $out)) ? $out[0] : null;
             $result = (is_array($out) && array_key_exists(1, $out)) ? $out[1] : null;
 
             if (is_array($newData)) {
                 $payload = json_encode($newData);
-                ftruncate($handle, 0);
-                rewind($handle);
-                fwrite($handle, $payload === false ? '' : $payload);
-                fflush($handle);
+                if ($payload === false || !rewind($handle) || @fwrite($handle, $payload) !== strlen($payload)
+                    || !@ftruncate($handle, strlen($payload)) || !@fflush($handle)) {
+                    return null;
+                }
             }
 
             return $result;

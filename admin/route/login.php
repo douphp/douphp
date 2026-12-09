@@ -17,10 +17,7 @@
  *
  * 声明 ?route=login[/<action>] 形态：后台登录 / 登出 / 找回密码全流程。
  *
- * 全组豁免 auth/permission/workspace：登录前无 session，挂这三个中间件会把登录页本身
- * 重定向回登录页造成死循环。`login/post`（账号密码提交）额外豁免 csrf —— 登录前共享令牌
- * static_admin 尚未下发，匿名提交无令牌，故单独拆出为带 csrf 豁免的 POST 路由；
- * `password_reset_post` 保留 csrf（走一次性令牌 password_reset，由 CsrfMiddleware::tokenIdFor 解析）。
+ * 登录、找回页可匿名访问，表单提交保留 CSRF 校验。
  */
 
 use Dou\Admin\Controller\Login\LoginController;
@@ -38,5 +35,5 @@ Route::name('admin.')->group(function () {
         ->post(['logout', 'password_reset_post']);
 
     Route::post('login/post', LoginController::class, 'post', 'login')
-        ->withoutMiddleware(['auth', 'permission', 'workspace', 'csrf']);
+        ->withoutMiddleware(['auth', 'permission', 'workspace']);
 });

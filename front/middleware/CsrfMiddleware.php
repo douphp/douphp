@@ -83,6 +83,16 @@ class CsrfMiddleware extends AbstractCsrfMiddleware
     }
 
     /**
+     * 前台表单提交成功后消费一次性令牌。
+     *
+     * @return bool 是否延后消费
+     */
+    protected function consumeAfterSuccess()
+    {
+        return true;
+    }
+
+    /**
      * 前台 CSRF 校验失败：正常会话过期（页面停留过久、重新登录令牌旋转等）占绝大多数，
      * 优先给出可操作指引（刷新页面 / 重新登录），语言包缺 csrf_page_expired 键时回退 illegal。
      * 提示后跳首页。

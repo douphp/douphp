@@ -131,6 +131,6 @@ class AdminMenuService extends BaseService
             $names[] = (string) $value;
         }
 
-        return array_values(array_unique($names));
+        return array_values(array_diff(array_unique($names), array('manager', 'backup', 'upgrade')));
     }
 }

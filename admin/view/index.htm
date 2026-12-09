@@ -81,6 +81,7 @@
     <!-- {foreach from=$sys_info.folder_exists item=warning} -->
     <div class="warning">{$warning nofilter}</div>
     <!-- {/foreach} -->
+    <div class="warning" id="cloud-connect-warning"{if $sys_info.cloud_connect_status neq 'fail'} style="display:none"{/if}>{$lang.cloud_connect_warning}</div>
     <!-- {if $cue_open_ssl} -->
     <div class="sys-msg"><span>您的站点已启用HTTPS，建议后台访问时也使用HTTPS访问</span><a href="{$ssl_url}" target="_blank">立即进入HTTPS模式</a></div>
     <!-- {/if} -->
@@ -113,6 +114,7 @@
     <!-- {/if} -->
     <div class="index-box-two">
      <div class="box-left">
+      <!-- {if $backup} -->
       <div class="backup-box">
        <div class="index-box">
         <h2>
@@ -144,6 +146,7 @@
         <a href="{url link='admin.backup.backup' act='all' back=$backup.back_url token=$token}" class="btn-backup">{$lang.backup_action_btn}</a>
        </div>
       </div>
+      <!-- {/if} -->
       <div class="index-box">
        <h2>{$lang.title_site_info}</h2>
        <div class="site-info">
@@ -173,52 +176,10 @@
       </div>
      </div>
      <div class="box-right">
-      <div class="index-box">
-       <h2>{$lang.title_admin_log}<em>（{$lang.manager_log_created_at}/{$lang.manager_log_username}/{$lang.manager_log_ip}）</em></h2>
-       <div class="admin-log">
-        <!-- {foreach from=$log_list name=log_list item=log} -->
-        <dl{if $log@last} class="last"{/if}>
-         <dd class="date">{$log.ip}</dd>
-         <dt>{$log.created_at}</dt>
-         <dd class="name">{$log.username}</dd>
-        </dl>
-        <!-- {/foreach} -->
-       </div>
-      </div>
-      <div class="index-box">
-       <h2>{$lang.title_sys_info}</h2>
-       <div class="site-info">
-        <ul>
-         <li>{$lang.php_version}：{$sys_info.php_ver}</li>
-         <li>{$lang.max_filesize}：{$sys_info.max_filesize}</li>
-         <li>{$lang.gd}：{$sys_info.gd}</li>
-         <li>{$lang.zlib}：{$sys_info.zlib}</li>
-         <li>{$lang.timezone}：{$sys_info.timezone}</li>
-         <li>{$lang.socket}：{$sys_info.socket}</li>
-         <li>{$lang.cloud_connect}：{$sys_info.cloud_connect}</li>
-        </ul>
-        <ul class="last long">
-         <li>{$lang.mysql_version}：{$sys_info.mysql_ver}</li>
-         <li>{$lang.os}：{$sys_info.os}({$sys_info.ip})</li>
-         <li>{$lang.web_server}：{$sys_info.web_server}</li>
-        </ul>
-       </div>
-      </div>
+      {include file="inc/index_status.tpl"}
      </div>
     </div>
-    <!-- {if !$pure_mode} -->
-    <div class="index-box">
-     <h2>{$lang.title_official}</h2>
-     <ul class="powered">
-      <li>{$lang.about_site}：<a href="http://www.douphp.com" target="_blank">http://www.douphp.com</a></li>
-      <li>{$lang.about_help}：<a href="http://help.douphp.com" target="_blank">help.douphp.com</a><em>（{$lang.about_help_cue}）</em></li>
-      <li>{$lang.about_contributor}：Wooyun.org, Pany, Tea</li>
-      <!-- {if !$cloud_vip} -->
-      <li>{$lang.about_license}：<a href="http://www.douphp.com/license.html" target="_blank">http://www.douphp.com/license.html</a><em>（DouPHP 基于 MIT 协议开源，可免费使用（含商用），完整协议文本见项目根目录 LICENSE 文件。）</em></li>
-      <!-- {/if} -->
-     </ul>
-    </div>
-    <!-- {/if} -->
+    {include file="inc/index_about.tpl"}
    </div>
    <!-- {/if} -->
   </div>

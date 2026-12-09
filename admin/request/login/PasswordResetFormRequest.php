@@ -53,8 +53,8 @@ class PasswordResetFormRequest extends FormRequest
             return array(
                 'action' => 'required|in:default,reset',
                 'admin_id' => 'required|integer|min_value:1',
-                'code' => 'required|regex:/^[a-zA-Z0-9]+$/',
-                'password' => 'required|password',
+                'code' => 'required|regex:/\A[a-f0-9]{64}\z/',
+                'password' => 'required',
                 'password_confirm' => 'required|same:password',
                 'token' => 'required',
             );

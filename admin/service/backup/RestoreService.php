@@ -14,6 +14,7 @@
 
 namespace Dou\Admin\Service\Backup;
 
+use Dou\Core\Service\Snapshot\RestoreLock;
 use Dou\Admin\Service\Cache\CacheClearService;
 use Dou\Admin\Service\Cloud\UpdateStateService;
 use Dou\Core\Facade\DB;
@@ -62,6 +63,9 @@ class RestoreService
     /** @var MaintenanceModeService */
     private $maintenance;
 
+    /** @var bool */
+    private $operationLocked = false;
+
     /**
      * @param string $rootPath 站点根目录
      */
@@ -81,6 +85,12 @@ class RestoreService
      */
     public function begin($dirName)
     {
+        if (!$this->operationLocked) {
+            return $this->withOperationLock(function () use ($dirName) {
+                return $this->begin($dirName);
+            }, array('ok' => false, 'resumed' => false, 'error' => $this->busyMessage()));
+        }
+
         $row = $this->repository->row($dirName);
         if ($row === null) {
             return array('ok' => false, 'resumed' => false, 'error' => $this->t('snapshot_error_not_found', '还原点不存在'));
@@ -142,6 +152,12 @@ class RestoreService
      */
     public function step(array $options = array())
     {
+        if (!$this->operationLocked) {
+            return $this->withOperationLock(function () use ($options) {
+                return $this->step($options);
+            }, $this->result(false, false, '', array(), $this->busyMessage()));
+        }
+
         $fileBatch = isset($options['file_batch']) ? max(20, (int) $options['file_batch']) : 500;
         $deleteBatch = isset($options['delete_batch']) ? max(20, (int) $options['delete_batch']) : 300;
         $maxSeconds = isset($options['max_seconds']) ? (int) $options['max_seconds'] : 8;
@@ -273,6 +289,12 @@ class RestoreService
      */
     public function cleanupStaleStates()
     {
+        if (!$this->operationLocked) {
+            return $this->withOperationLock(function () {
+                return $this->cleanupStaleStates();
+            }, array());
+        }
+
         $cleaned = array();
         $fresh = 0;
         $runLock = null;
@@ -288,7 +310,10 @@ class RestoreService
             }
             $dir = $this->repository->dirPath($dirName);
             $this->appendLog($dir, $this->t('snapshot_log_restore_stale', '还原中断超过 24 小时，已自动放弃（请核查站点内容是否完整）'));
-            @unlink($stateFile);
+            if (!@unlink($stateFile)) {
+                $fresh++;
+                continue;
+            }
             if ($runLock === null) {
                 $runLock = new RunLockService($this->rootPath);
             }
@@ -296,7 +321,7 @@ class RestoreService
             $cleaned[] = $dirName;
         }
 
-        if ($cleaned && $fresh === 0) {
+        if ($fresh === 0 && ($cleaned || $this->maintenance->isOrphaned(self::STALE_SECONDS))) {
             $this->maintenance->restore();
         }
 
@@ -304,20 +329,59 @@ class RestoreService
     }
 
     /**
-     * 放弃还原（清理状态 + 恢复维护模式原值；不清除已还原内容）。
+     * 放弃当前还原并恢复维护前状态。
      *
-     * @param string $dirName
-     * @return void
+     * @param string $dirName 还原点目录名
+     * @return bool 是否已放弃
      */
     public function abandon($dirName)
     {
-        if (!$this->repository->isValidName($dirName)) {
-            return;
+        if (!$this->operationLocked) {
+            return $this->withOperationLock(function () use ($dirName) {
+                return $this->abandon($dirName);
+            }, false);
+        }
+
+        if (!$this->repository->isValidName($dirName) || $this->activeDir() !== $dirName) {
+            return false;
         }
         $dir = $this->repository->dirPath($dirName);
+        if (!@unlink($dir . 'restore_state.json')) {
+            return false;
+        }
         $this->appendLog($dir, '还原任务被放弃');
-        @unlink($dir . 'restore_state.json');
         $this->maintenance->restore();
+        (new RunLockService($this->rootPath))->release('snapshot:' . $dirName);
+        return true;
+    }
+
+    /**
+     * 序列化还原和过期清理。
+     *
+     * @param callable $callback 还原操作
+     * @param mixed $busy 繁忙时返回值
+     * @return mixed 还原结果
+     */
+    private function withOperationLock($callback, $busy)
+    {
+        return RestoreLock::run($this->rootPath, LOCK_EX, function () use ($callback) {
+            $this->operationLocked = true;
+            try {
+                return $callback();
+            } finally {
+                $this->operationLocked = false;
+            }
+        }, $busy);
+    }
+
+    /**
+     * 返回还原操作繁忙提示。
+     *
+     * @return string 本地化提示
+     */
+    private function busyMessage()
+    {
+        return $this->t('snapshot_error_restore_busy', '已有未完成的还原任务，请先完成或等待其结束');
     }
 
     /**

@@ -14,6 +14,7 @@
 
 namespace Dou\Admin\Init;
 
+use Dou\Admin\Http\AdminView;
 use Dou\Admin\Contract\AdminLanguageContract;
 use Dou\Admin\Http\AdminMessageResponder;
 use Dou\Admin\Service\Auth\AuthService;
@@ -187,7 +188,7 @@ class Init
      */
     private function setupViewEngine()
     {
-        $engine = new DouView();
+        $engine = new AdminView();
         $engine->template_dir = ADMIN_PATH . 'view';
         $engine->compile_dir = STORAGE_PATH . 'cache/template/' . ADMIN_DIR;
         $engine->leftDelimiter = '{';
@@ -212,7 +213,7 @@ class Init
         $engine->assign('asset_ver', $this->resolveAssetVersion());
         $engine->assign('admin_url', defined('ADMIN_URL') ? ADMIN_URL : '');
         $engine->assign('upload_max_kb', attachment()->effectiveUploadMaxKb());
-        // param 在 loadModules 中 Config::set 后再次 assign，避免模板读到过时参数
+        // param 在 loadModules 中注入模板。
     }
 
     /**
@@ -248,7 +249,6 @@ class Init
      */
     private function loadModules()
     {
-        SiteBootstrap::loadParameter();
         // 后台界面语言不跟随站点（前台）语言：站点语言自带 admin/common.lang.php 时才启用其后台
         // 文案，否则（无 admin 目录或目录为空）一律回退 zh_cn/admin，避免后台文案整表缺失。
         $langPack = ModuleLanguageManifest::resolveAdminPack(Config::get('site.language.default', ''));
@@ -367,18 +367,6 @@ class Init
         $engine->assign('setting_crop', Session::get('setting_crop', 1) ? 1 : 0);
         $engine->assign('features', ViewVars::features(Config::get('features', array())));
         $engine->assign('_SYSTEM_SIGN', SYSTEM_SIGN);
-        $workspaceRequest = $container->make(\Dou\Core\Web\Http\Request::class);
-        $engine->assign('workspace', $container->make(WorkspaceBuilder::class)->build(
-            (string) $workspaceRequest->routeModule(),
-            (string) $workspaceRequest->route('id', ''),
-            // 预置模块详情 slug：仅 module=preinstall 时被侧栏预置项消费（builder 内守卫）
-            (string) $workspaceRequest->route('slug', '')
-        ));
-        $updateBadge = $container->make(UpdateBadgeBuilder::class)->build();
-        if ($updateBadge !== null) {
-            $engine->assign('unum', $updateBadge);
-        }
-
         if (Config::get('site.ssl', false) && HTTP !== 'https://') {
             $engine->assign('cue_open_ssl', true);
             $engine->assign('ssl_url', 'https://' . $container->make(\Dou\Core\Web\Http\Request::class)->host() . $_SERVER['REQUEST_URI']);

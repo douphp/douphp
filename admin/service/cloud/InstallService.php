@@ -2071,19 +2071,16 @@ class InstallService extends BaseService
         }
 
         if ($type === 'module') {
-            if ($mode === 'update') {
-                $siteTheme = (string) Config::get('site.site_theme', '');
-                if (Config::get('site.update_overwritten_theme', false) || $siteTheme === '' || $siteTheme === 'default') {
-                    // 覆盖全部文件：「升级时覆盖模板」开启，或站点使用默认模板（默认模板不受开关保护，始终覆盖）
-                    return $this->copyDirCollectFailures($itemDir, $this->rootDir, '');
-                }
-                // 关闭「升级时覆盖模板」仅保护非默认模板：跳过当前模板目录中已存在的文件，
-                // 其余文件（含默认模板 theme/default）仍无条件覆盖
-                return $this->copyDirCollectFailures($itemDir, $this->rootDir, '', '/theme/' . $siteTheme . '/', true, false);
+            // 安装 / 本地安装 / 升级共用同一覆盖语义：包内文件覆盖站点同名文件，
+            // 仅「关闭升级覆盖模板 + 使用非默认模板」时保留当前模板目录中的既有文件。
+            $siteTheme = (string) Config::get('site.site_theme', '');
+            if (Config::get('site.update_overwritten_theme', false) || $siteTheme === '' || $siteTheme === 'default') {
+                // 覆盖全部文件：「升级时覆盖模板」开启，或站点使用默认模板（默认模板不受开关保护，始终覆盖）
+                return $this->copyDirCollectFailures($itemDir, $this->rootDir, '');
             }
-
-            // 全新安装：保持原 FileHelper::copyDir(..., false, true) 语义，已存在目标文件不覆盖
-            return $this->copyDirCollectFailures($itemDir, $this->rootDir, '', '', false, true);
+            // 关闭「升级时覆盖模板」仅保护非默认模板：跳过当前模板目录中已存在的文件，
+            // 其余文件（含默认模板 theme/default）仍无条件覆盖
+            return $this->copyDirCollectFailures($itemDir, $this->rootDir, '', '/theme/' . $siteTheme . '/', true);
         }
 
         if ($type === 'miniprogram') {
@@ -2117,10 +2114,9 @@ class InstallService extends BaseService
      * @param string $relative 相对站点根的路径前缀（含结尾 /，用于错误提示）
      * @param string $skipDir 仅对目标路径命中的文件应用“已存在则跳过”
      * @param bool $onlyMissingInSkipDir true 时只跳过 $skipDir 内已存在的文件（模块更新保护当前模板）
-     * @param bool $skipExisting true 时所有已存在的目标文件都跳过（模块全新安装语义）
      * @return array 失败项的站点相对路径列表（目录创建失败时记目录本身）
      */
-    private function copyDirCollectFailures($sourceDir, $destinationDir, $relative, $skipDir = '', $onlyMissingInSkipDir = false, $skipExisting = false)
+    private function copyDirCollectFailures($sourceDir, $destinationDir, $relative, $skipDir = '', $onlyMissingInSkipDir = false)
     {
         $failures = array();
         if (!@is_dir($sourceDir)) {
@@ -2146,15 +2142,14 @@ class InstallService extends BaseService
                     $target,
                     $rel . '/',
                     $skipDir,
-                    $onlyMissingInSkipDir,
-                    $skipExisting
+                    $onlyMissingInSkipDir
                 ));
                 continue;
             }
 
             $inSkipDir = $onlyMissingInSkipDir && $skipDir !== ''
                 && strpos(str_replace('\\', '/', $target), str_replace('\\', '/', $skipDir)) !== false;
-            if (($skipExisting || $inSkipDir) && file_exists($target)) {
+            if ($inSkipDir && file_exists($target)) {
                 continue;
             }
             if (!@copy($source, $target) || !@is_file($target)) {

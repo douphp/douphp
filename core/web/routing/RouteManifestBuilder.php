@@ -26,14 +26,14 @@ if (!defined('IN_DOUCO')) {
  * 路由清单批量生成器
  *
  * 输入源：config/module.php、config/route.php（及可选 route_custom.php）风格规则、
- * 系统内置端点表、front|admin|api/route/*.php 声明式路由文件。
+ * 系统内置端点表、三端模块路由文件及 config/route/ 下的三端项目定制路由文件。
  *
  * 产出：RouteEntry[]，顺序与 PrettyRouteMatcher / BackendDeclaredMatcher 入站匹配顺序一致。
  */
 class RouteManifestBuilder
 {
     /**
-     * 构建完整 manifest 条目列表，顺序：home → 系统内置 declared → 声明文件 declared。
+     * 构建完整 manifest 条目列表，顺序为首页、系统内置路由、模块路由、项目定制路由。
      *
      * 前台 declared 条目统一经 {@see withPaginationSegment} 补齐分页段；
      * page / column / simple meta 模板不入清单（仅供出站，见 {@see buildRuleGroups}）。
@@ -48,8 +48,12 @@ class RouteManifestBuilder
         foreach ($this->buildSystemDeclared() as $e) {
             $entries[] = $this->withPaginationSegment($e);
         }
-        foreach ($this->buildDeclared() as $e) {
-            $entries[] = $this->withPaginationSegment($e);
+        foreach ($this->declaredSources() as $file => $end) {
+            foreach ($this->loadDeclared($file) as $entry) {
+                $entries[] = $end === null
+                    ? $this->withPaginationSegment($entry)
+                    : $this->buildCustomEntry($entry, $file, $end, $entries);
+            }
         }
 
         $this->warnDuplicateNames($entries);
@@ -257,78 +261,152 @@ class RouteManifestBuilder
     }
 
     /**
-     * 声明式条目（加载 front / admin / api 三端 route 文件夹）。
+     * 加载单个路由文件的声明式条目。
      *
-     * 每个 route 文件返回 RouteEntry[] 或字段数组列表，统一规范化为 RouteEntry；
-     * 文件夹缺失时跳过。
+     * 支持流式声明或返回 RouteEntry[]、字段数组列表，统一规范化为 RouteEntry。
      *
+     * @param string $file 路由文件绝对路径
      * @return RouteEntry[]
      */
-    private function buildDeclared()
+    private function loadDeclared($file)
     {
-        $entries = array();
+        $collector = new RouteCollector($file);
+        Route::useCollector($collector);
+        try {
+            $loaded = $this->includeRouteFile($file);
+        } finally {
+            Route::useCollector(null);
+        }
 
-        foreach ($this->declaredSourceFiles() as $file) {
-            $collector = new RouteCollector($file);
-            Route::useCollector($collector);
-            try {
-                $loaded = $this->includeRouteFile($file);
-            } finally {
-                Route::useCollector(null);
-            }
+        $entries = $collector->flush();
+        if (!is_array($loaded)) {
+            return $entries;
+        }
 
-            foreach ($collector->flush() as $fluentEntry) {
-                $entries[] = $fluentEntry;
-            }
-
-            if (!is_array($loaded)) {
+        foreach ($loaded as $row) {
+            if ($row instanceof RouteEntry) {
+                $entries[] = $row;
                 continue;
             }
-            foreach ($loaded as $row) {
-                if ($row instanceof RouteEntry) {
-                    $entries[] = $row;
-                    continue;
-                }
-                if (!is_array($row)) {
-                    continue;
-                }
-                if (!isset($row['route_type']) || $row['route_type'] === '') {
-                    $row['route_type'] = 'declared';
-                }
-                if (!isset($row['source']) || $row['source'] === '') {
-                    $name = isset($row['name']) ? $row['name'] : '';
-                    $row['source'] = 'declared:' . str_replace('\\', '/', $file) . ':' . $name;
-                }
-                $entries[] = new RouteEntry($row);
+            if (!is_array($row)) {
+                continue;
             }
+            if (!isset($row['route_type']) || $row['route_type'] === '') {
+                $row['route_type'] = 'declared';
+            }
+            if (!isset($row['source']) || $row['source'] === '') {
+                $name = isset($row['name']) ? $row['name'] : '';
+                $row['source'] = 'declared:' . str_replace('\\', '/', $file) . ':' . $name;
+            }
+            $entries[] = new RouteEntry($row);
         }
 
         return $entries;
     }
 
     /**
-     * 声明式路由文件绝对路径清单，顺序：front → admin → api（各端内保持 glob 顺序）。
+     * 规范化并校验项目定制路由。
      *
-     * 与 {@see buildDeclared} 的加载顺序一致；供清单落盘缓存计算指纹与失效判断复用。
+     * @param RouteEntry $entry 待注册的定制路由
+     * @param string $file 定制路由文件绝对路径
+     * @param string $end 目录对应的端命名空间
+     * @param RouteEntry[] $entries 已注册的路由
+     * @return RouteEntry 校验通过的定制路由
+     */
+    private function buildCustomEntry(RouteEntry $entry, $file, $end, array $entries)
+    {
+        if ($entry->route_type !== 'declared' || $entry->endNamespace() !== $end) {
+            throw new \LogicException(sprintf('Invalid %s custom route in %s (route %s, controller %s)',
+                $end, $file, $entry->name, $entry->controller));
+        }
+
+        $fields = $entry->toArray();
+        $fields['pattern'] = trim((string) $entry->pattern, '/');
+        $entry = $this->withPaginationSegment(new RouteEntry($fields));
+        $regex = PrettyUrlCompiler::compileToRegex($entry->pattern, $entry->params);
+        $rootMatch = @preg_match($regex, '');
+        if ($rootMatch === false) {
+            throw new \LogicException(sprintf('Invalid custom route pattern "%s" in %s', $entry->pattern, $file));
+        }
+        if ($rootMatch === 1) {
+            throw new \LogicException(sprintf('Custom route "%s" in %s matches the reserved root path', $entry->pattern, $file));
+        }
+
+        $name = (string) $entry->name;
+        foreach ($entries as $registered) {
+            if ($name !== '' && $name === (string) $registered->name) {
+                throw new \LogicException(sprintf('Duplicate custom route name "%s" in %s (already declared by %s)',
+                    $name, $file, $registered->source));
+            }
+            if ($entry->pattern === $registered->pattern && $end === $registered->endNamespace()
+                && $this->methodsOverlap($entry, $registered)) {
+                throw new \LogicException(sprintf('Conflicting %s custom route pattern "%s" in %s (already declared by %s)',
+                    $end, $entry->pattern, $file, $registered->source));
+            }
+        }
+
+        return $entry;
+    }
+
+    /**
+     * 判断两条路由是否接受相同的 HTTP 方法。
+     *
+     * @param RouteEntry $entry 定制路由
+     * @param RouteEntry $registered 已注册的路由
+     * @return bool 是否重叠
+     */
+    private function methodsOverlap(RouteEntry $entry, RouteEntry $registered)
+    {
+        $methods = $entry->methods ?: $registered->methods;
+        foreach ($methods as $method) {
+            if ($entry->acceptsMethod($method) && $registered->acceptsMethod($method)) {
+                return true;
+            }
+        }
+
+        return empty($methods);
+    }
+
+    /**
+     * 取声明式路由文件的绝对路径清单。
+     *
+     * 与清单加载顺序一致，模块文件在前，项目定制文件在后。
      *
      * @return string[] 归一化（'/' 分隔）的绝对路径
      */
     public function declaredSourceFiles()
     {
+        return array_keys($this->declaredSources());
+    }
+
+    /**
+     * 收集路由声明文件及项目定制目录对应的端。
+     *
+     * @return array<string, string|null> 绝对路径映射到端命名空间，模块文件的值为 null
+     */
+    private function declaredSources()
+    {
         $files = array();
         $dirs = array(
-            $this->endRoutePath('FRONT_PATH', 'front'),
-            $this->endRoutePath(null, 'admin'),
-            $this->endRoutePath('API_PATH', 'api'),
+            array($this->endRoutePath('FRONT_PATH', 'front'), null),
+            array($this->endRoutePath(null, 'admin'), null),
+            array($this->endRoutePath('API_PATH', 'api'), null),
         );
+        if (defined('CONFIG_PATH')) {
+            $custom = rtrim(CONFIG_PATH, '/\\') . '/route/';
+            $dirs[] = array($custom . 'front/', 'Front');
+            $dirs[] = array($custom . 'admin/', 'Admin');
+            $dirs[] = array($custom . 'api/', 'Api');
+        }
 
-        foreach ($dirs as $dir) {
+        foreach ($dirs as $source) {
+            list($dir, $end) = $source;
             if ($dir === null || !is_dir($dir)) {
                 continue;
             }
             foreach ((array) glob($dir . '*.php') as $file) {
                 if (is_file($file)) {
-                    $files[] = str_replace('\\', '/', $file);
+                    $files[str_replace('\\', '/', $file)] = $end;
                 }
             }
         }
@@ -337,7 +415,7 @@ class RouteManifestBuilder
     }
 
     /**
-     * 清单来源指纹：路由文件 mtime + size、路由配置内容哈希、站点风格快照、清缓存世代。
+     * 清单来源指纹：模块文件 mtime + size、定制文件与路由配置内容哈希、站点风格快照、清缓存世代。
      *
      * 风格规则在构建期按 site.route_* / site.short_url_module 展开成具体 pattern，
      * 因此这些字段必须进入指纹，否则后台切换风格后入站仍按旧清单匹配。
@@ -351,8 +429,10 @@ class RouteManifestBuilder
     public function sourceFingerprint()
     {
         $parts = array();
-        foreach ($this->declaredSourceFiles() as $file) {
-            $parts[] = $file . ':' . (int) @filemtime($file) . ':' . (int) @filesize($file);
+        foreach ($this->declaredSources() as $file => $end) {
+            $parts[] = $end === null
+                ? $file . ':' . (int) @filemtime($file) . ':' . (int) @filesize($file)
+                : $file . ':' . (string) @md5_file($file);
         }
 
         $configPath = defined('CONFIG_PATH') ? CONFIG_PATH : '';

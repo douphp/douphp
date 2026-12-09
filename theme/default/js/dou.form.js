@@ -108,6 +108,12 @@ document.addEventListener("alpine:init", function () {
       },
 
       fail: function (result) {
+        if (result.code === "UNAUTHORIZED" && result.data && result.data.jump_url) {
+          window.location.href = result.data.jump_url;
+          return;
+        }
+        var image = document.querySelector("form[data-user-password-login] #vcode");
+        if (image && typeof window.refreshimage === "function") window.refreshimage();
         var errors = result.errors && typeof result.errors === "object" ? result.errors : {};
         if (opts.alert) {
           if (result.message) {

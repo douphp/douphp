@@ -1,10 +1,10 @@
 -- DouPHP v2.x SQL Dump Program
 -- http://localhost/douphp/
 -- 
--- DATE : 2026-12-03 14:15:38
+-- DATE : 2026-12-09 14:15:52
 -- MYSQL SERVER VERSION : 5.7.44-log
 -- PHP VERSION : 8.2.36
--- DouPHP VERSION : v2.0 Release 20261203
+-- DouPHP VERSION : v2.0 Release 20261209
 
 DROP TABLE IF EXISTS `dou_admin`;
 CREATE TABLE `dou_admin` (
@@ -23,7 +23,7 @@ CREATE TABLE `dou_admin` (
   `login_locked_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_username` (`username`),
+  UNIQUE KEY `idx_username` (`username`),
   KEY `idx_email` (`email`),
   KEY `idx_reset_token` (`reset_token`),
   KEY `idx_token` (`token`(191))
@@ -35,12 +35,13 @@ DROP TABLE IF EXISTS `dou_admin_log`;
 CREATE TABLE `dou_admin_log` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT '自增ID',
   `admin_id` mediumint(8) unsigned NOT NULL DEFAULT '0' COMMENT '管理员ID',
+  `actor_username` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '操作时的管理员用户名',
   `action` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '操作类型',
   `module` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '路由模块',
   `ip` varchar(45) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '操作IP',
   `created_at` datetime DEFAULT NULL,
   `result` tinyint(1) NOT NULL DEFAULT '0' COMMENT '操作结果',
-  `details` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '详情',
+  `details` text COLLATE utf8mb4_unicode_ci COMMENT '详情',
   PRIMARY KEY (`id`),
   KEY `admin_id` (`admin_id`),
   KEY `module` (`module`),
@@ -190,12 +191,12 @@ INSERT INTO dou_config VALUES('73','site_theme','default','hidden','','');
 INSERT INTO dou_config VALUES('74','miniprogram_code','default','hidden','','');
 INSERT INTO dou_config VALUES('75','build_date','1377768032','hidden','','');
 INSERT INTO dou_config VALUES('76','update_number','a:5:{s:6:\"update\";i:0;s:5:\"patch\";i:0;s:6:\"module\";i:0;s:6:\"plugin\";i:0;s:5:\"theme\";i:0;}','hidden','','');
-INSERT INTO dou_config VALUES('77','update_date','a:3:{s:6:\"system\";a:2:{s:6:\"update\";s:8:\"20261203\";s:5:\"patch\";s:8:\"20261203\";}s:6:\"module\";a:4:{s:7:\"article\";s:8:\"20261203\";s:7:\"product\";s:8:\"20261203\";s:8:\"language\";s:8:\"20261203\";s:4:\"form\";s:8:\"20261203\";}s:5:\"theme\";a:0:{}}','hidden','','');
+INSERT INTO dou_config VALUES('77','update_date','a:3:{s:6:\"system\";a:2:{s:6:\"update\";s:8:\"20261209\";s:5:\"patch\";s:8:\"20261209\";}s:6:\"module\";a:4:{s:7:\"article\";s:8:\"20261209\";s:7:\"product\";s:8:\"20261209\";s:8:\"language\";s:8:\"20261209\";s:4:\"form\";s:8:\"20261209\";}s:5:\"theme\";a:0:{}}','hidden','','');
 INSERT INTO dou_config VALUES('78','file_update_time','1653395208','hidden','','');
 INSERT INTO dou_config VALUES('79','cloud_account','','hidden','','');
 INSERT INTO dou_config VALUES('80','hash_code','166d0de32dafdef9ab26e10130dd115b','hidden','','');
-INSERT INTO dou_config VALUES('81','module_version','a:4:{s:7:\"article\";s:8:\"20261203\";s:7:\"product\";s:8:\"20261203\";s:8:\"language\";s:8:\"20261203\";s:4:\"form\";s:8:\"20261203\";}','hidden','','');
-INSERT INTO dou_config VALUES('82','douphp_version','v2.0 Release 20261203','hidden','','');
+INSERT INTO dou_config VALUES('81','module_version','a:4:{s:7:\"article\";s:8:\"20261209\";s:7:\"product\";s:8:\"20261209\";s:8:\"language\";s:8:\"20261209\";s:4:\"form\";s:8:\"20261209\";}','hidden','','');
+INSERT INTO dou_config VALUES('82','douphp_version','v2.0 Release 20261209','hidden','','');
 
 DROP TABLE IF EXISTS `dou_data`;
 CREATE TABLE `dou_data` (

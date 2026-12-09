@@ -41,6 +41,9 @@ class DbDumpService
     /** @var Connection|null */
     private $connection;
 
+    /** @var array|null 当前连接可用的向量文本转换函数，null 表示尚未探测 */
+    private $vectorFunctions;
+
     /**
      * 分卷安全余量上限（字节）。
      *
@@ -87,10 +90,12 @@ class DbDumpService
         $select = '*';
         $order = '';
         $vectorFields = array();
+        $vectorFunctions = null;
         $insert = "INSERT INTO $table VALUES(";
         foreach ($columns as $column) {
-            if (strtolower($column['data_type']) === 'vector') {
-                $projection = $this->vectorProjection($columns);
+            if (self::isVectorColumn($column)) {
+                $vectorFunctions = $this->vectorFunctions($db);
+                $projection = $this->vectorProjection($columns, $vectorFunctions);
                 $select = $projection['select'];
                 $order = $projection['order'];
                 $vectorFields = $projection['vector_fields'];
@@ -147,7 +152,8 @@ class DbDumpService
                 $values = array();
                 for ($i = 0; $i < $numfields; $i++) {
                     $value = self::formatDumpValue($row[$i], isset($fieldTypes[$i]) ? $fieldTypes[$i] : null, $db);
-                    $values[] = isset($vectorFields[$i]) && $row[$i] !== null ? 'VEC_FROMTEXT(' . $value . ')' : $value;
+                    $values[] = isset($vectorFields[$i]) && $row[$i] !== null
+                        ? $vectorFunctions['from_text'] . '(' . $value . ')' : $value;
                 }
                 $rowdump = $insert . implode(',', $values) . ");\n";
                 // 空卷允许首行超过预算。已有数据的卷把放不下的行留给下一卷。
@@ -181,12 +187,13 @@ class DbDumpService
      *
      * @param Connection $db 备份数据库连接
      * @param string $table 表名（已含前缀）
-     * @return array 列名、类型、生成列标记和主键信息
+     * @return array 列名、DATA_TYPE/COLUMN_TYPE、生成列标记和主键信息
      */
     private function readColumns($db, $table)
     {
         $name = "'" . $db->escapeString($table) . "'";
-        $result = $db->query('SELECT COLUMN_NAME AS column_name, DATA_TYPE AS data_type, EXTRA AS extra, COLUMN_KEY AS column_key'
+        $result = $db->query('SELECT COLUMN_NAME AS column_name, DATA_TYPE AS data_type, COLUMN_TYPE AS column_type,'
+            . ' EXTRA AS extra, COLUMN_KEY AS column_key'
             . ' FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_SCHEMA = BINARY DATABASE()'
             . " AND TABLE_NAME = $name AND BINARY TABLE_NAME = BINARY $name ORDER BY ORDINAL_POSITION");
         $columns = array();
@@ -204,12 +211,74 @@ class DbDumpService
     }
 
     /**
+     * 判断列是否为向量列（兼容 AliSQL 的版本注释形式）。
+     *
+     * AliSQL 的向量列在元数据中以「版本注释 + varbinary 兜底」呈现，DATA_TYPE 会回落为
+     * varbinary，真实类型要从 COLUMN_TYPE 的 vector(N) 中识别（与 SchemaSync 判定一致）。
+     *
+     * @param array $column 列信息（含 data_type / column_type）
+     * @return bool
+     */
+    private static function isVectorColumn(array $column)
+    {
+        if (strtolower((string) $column['data_type']) === 'vector') {
+            return true;
+        }
+
+        return preg_match('/\bvector\s*\(\s*\d+\s*\)/i', (string) $column['column_type']) === 1;
+    }
+
+    /**
+     * 探测当前连接可用的向量文本转换函数。
+     *
+     * 优先使用标准函数名（STRING_TO_VECTOR / VECTOR_TO_STRING）：阿里云 RDS、PolarDB、
+     * 华为云 RDS 与标准 MySQL 均支持，导出的 SQL 可在同为标准命名的向量内核间通用；
+     * 仅在标准函数不可用时依次回退别名与阿里云早期函数名。
+     *
+     * @param Connection $db 备份数据库连接
+     * @return array from_text（文本转向量）与 to_text（向量转文本）函数名
+     * @throws \RuntimeException 向量列存在但数据库缺少转换函数时抛出
+     */
+    private function vectorFunctions($db)
+    {
+        if ($this->vectorFunctions !== null) {
+            return $this->vectorFunctions;
+        }
+        $probes = array(
+            array('from_text' => 'STRING_TO_VECTOR', 'to_text' => 'VECTOR_TO_STRING'),
+            array('from_text' => 'TO_VECTOR', 'to_text' => 'FROM_VECTOR'),
+            array('from_text' => 'VEC_FROMTEXT', 'to_text' => 'VEC_TOTEXT'),
+        );
+        foreach ($probes as $probe) {
+            $sql = 'SELECT ' . $probe['to_text'] . '(' . $probe['from_text'] . "('[1.5,2.5]')) AS vector_value";
+            try {
+                $result = $db->query($sql);
+            } catch (\Exception $e) {
+                $result = false;
+            }
+            if (!$result) {
+                continue;
+            }
+            $row = $db->fetchAssoc($result);
+            $db->freeResult($result);
+            if (!empty($row['vector_value'])) {
+                $this->vectorFunctions = $probe;
+
+                return $this->vectorFunctions;
+            }
+        }
+
+        throw new \RuntimeException('当前数据库已建立向量列，但缺少 STRING_TO_VECTOR / VECTOR_TO_STRING 等向量转换函数，无法备份向量表。');
+    }
+
+    /**
      * 向量表显式投影可写列，向量转换为文本，并按主键保持各分卷的顺序。
      *
      * @param array $columns 按位置排列的表列信息
+     * @param array $functions 向量转换函数（from_text / to_text）
      * @return array SELECT 列、排序、INSERT 列和向量列位置
      */
-    private function vectorProjection(array $columns)
+    private function vectorProjection(array $columns, array $functions)
     {
         $names = array();
         $select = array();
@@ -224,9 +293,9 @@ class DbDumpService
                 continue;
             }
             $names[] = $name;
-            if (strtolower($column['data_type']) === 'vector') {
+            if (self::isVectorColumn($column)) {
                 $vectorFields[count($select)] = true;
-                $select[] = 'VEC_TOTEXT(' . $name . ')';
+                $select[] = $functions['to_text'] . '(' . $name . ')';
             } else {
                 $select[] = $name;
             }

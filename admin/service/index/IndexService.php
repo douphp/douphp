@@ -90,9 +90,6 @@ class IndexService extends BaseService
      */
     public function buildSysInfo()
     {
-        $yes = lang('yes', 'Yes');
-        $no = lang('no', 'No');
-
         $warning = array();
         if (FileHelper::permission(ROOT_PATH . 'install') != 'no_exist') {
             $warning[] = lang('warning_install_exists');
@@ -131,10 +128,6 @@ class IndexService extends BaseService
             }
         }
 
-        $cloud_status = $this->checkCloudConnectStatus();
-        if ($cloud_status === 'fail') {
-            $warning[] = lang('cloud_connect_warning');
-        }
         $warning = array_values(array_filter($warning));
 
         $build_date = '';
@@ -165,13 +158,6 @@ class IndexService extends BaseService
             $logo = ROOT_URL . 'theme/' . Config::get('site.site_theme', '') . '/images/' . Config::get('site.site_logo', '');
         }
 
-        $timezone = function_exists('date_default_timezone_get')
-            ? date_default_timezone_get()
-            : (lang('no_timezone'));
-
-        $safe_mode = @ini_get('safe_mode');
-        $safe_mode_gid = @ini_get('safe_mode_gid');
-
         return array(
             'folder_exists' => $warning,
             'count_module' => $this->buildModuleCounts(),
@@ -180,15 +166,42 @@ class IndexService extends BaseService
             'update' => $update,
             'patch' => $patch,
             'logo' => $logo,
+        ) + $this->buildServerInfo();
+    }
+
+    /**
+     * 构建首页服务器信息。
+     *
+     * @param string|null $cloud_status 已检测的云服务状态，未传时读取缓存
+     * @return array
+     */
+    public function buildServerInfo($cloud_status = null)
+    {
+        $yes = lang('yes', 'Yes');
+        $no = lang('no', 'No');
+        $cloud = $cloud_status === null ? $this->cloudConnectState() : array(
+            'status' => $cloud_status,
+            'text' => $this->cloudConnectText($cloud_status),
+            'refresh' => false,
+        );
+
+        $timezone = function_exists('date_default_timezone_get')
+            ? date_default_timezone_get()
+            : (lang('no_timezone'));
+
+        $safe_mode = @ini_get('safe_mode');
+        $safe_mode_gid = @ini_get('safe_mode_gid');
+
+        return array(
             'php_ver' => PHP_VERSION,
             'max_filesize' => ini_get('upload_max_filesize'),
             'gd' => extension_loaded('gd') ? $yes : $no,
             'zlib' => function_exists('gzclose') ? $yes : $no,
             'timezone' => $timezone,
             'socket' => function_exists('fsockopen') ? $yes : $no,
-            'cloud_connect' => $cloud_status === 'ok'
-                ? lang('cloud_connect_ok')
-                : ($cloud_status === 'unset' ? lang('cloud_connect_unconfigured') : lang('cloud_connect_fail')),
+            'cloud_connect' => $cloud['text'],
+            'cloud_connect_status' => $cloud['status'],
+            'cloud_connect_refresh' => $cloud['refresh'],
             'mysql_ver' => DB::version(),
             'os' => PHP_OS,
             'ip' => Arr::get($_SERVER, 'SERVER_ADDR', ''),
@@ -199,59 +212,125 @@ class IndexService extends BaseService
     }
 
     /**
-     * 云服务连通性检测（复用 Client 的 HTTPS 通道验证 SSL 校验链路）
+     * 获取云服务连通状态，首页渲染时只读取上次检测结果。
      *
-     * 结果缓存 10 分钟，避免云服务故障时拖慢首页加载。
-     *
-     * @return string ok|fail|unset
+     * @param bool $refresh 是否检测过期或缺失的状态
+     * @return array 云服务状态、展示文案及是否需要刷新
      */
-    private function checkCloudConnectStatus()
+    public function cloudConnectState($refresh = false)
     {
-        $cacheFile = STORAGE_PATH . 'cache/cloud/connect_check.json';
-        if (is_file($cacheFile) && (time() - (int) filemtime($cacheFile)) < 600) {
-            $cached = @file_get_contents($cacheFile);
-            if (in_array($cached, array('ok', 'fail', 'unset'), true)) {
-                return $cached;
+        $url = CloudApi::url(CloudApi::PATH_HEALTH);
+        if ($url === '') {
+            $state = array('status' => 'unset', 'refresh' => false);
+        } else {
+            $cacheFile = STORAGE_PATH . 'cache/cloud/connect_check.json';
+            $target = hash('sha256', $url);
+            $state = $this->readCloudConnectCache($cacheFile, $target);
+            if ($refresh && $state['refresh']) {
+                $state = $this->refreshCloudConnectCache($url, $cacheFile, $target, $state);
             }
         }
 
-        $url = CloudApi::url('/health');
-        if ($url === '') {
-            $status = 'unset';
-        } else {
+        $state['text'] = $this->cloudConnectText($state['status']);
+        return $state;
+    }
+
+    /**
+     * 返回当前后台语言的云服务状态文案。
+     *
+     * @param string $status 云服务连通状态
+     * @return string 状态文案
+     */
+    private function cloudConnectText($status)
+    {
+        $labels = array(
+            'ok' => 'cloud_connect_ok',
+            'fail' => 'cloud_connect_fail',
+            'unset' => 'cloud_connect_unconfigured',
+            'pending' => 'cloud_connect_pending',
+        );
+        return lang(isset($labels[$status]) ? $labels[$status] : 'cloud_connect_fail');
+    }
+
+    /**
+     * 读取当前云服务地址的检测结果，过期时仍可用于首屏展示。
+     *
+     * @param string $cacheFile 缓存文件路径
+     * @param string $target 云服务探测地址的摘要
+     * @return array 云服务状态及是否需要刷新
+     */
+    private function readCloudConnectCache($cacheFile, $target)
+    {
+        $cached = json_decode((string) @file_get_contents($cacheFile), true);
+        if (isset($cached['target'], $cached['status'], $cached['checked_at']) && $cached['target'] === $target
+            && in_array($cached['status'], array('ok', 'fail'), true) && is_int($cached['checked_at'])
+        ) {
+            return array('status' => $cached['status'], 'refresh' => time() - $cached['checked_at'] >= 600);
+        }
+
+        return array('status' => 'pending', 'refresh' => true);
+    }
+
+    /**
+     * 为过期或缺失的状态发起一次云服务探测，并发请求沿用已有结果。
+     *
+     * @param string $url 云服务探测地址
+     * @param string $cacheFile 缓存文件路径
+     * @param string $target 云服务探测地址的摘要
+     * @param array $state 进入刷新前读取的状态
+     * @return array 云服务状态及是否需要刷新
+     */
+    private function refreshCloudConnectCache($url, $cacheFile, $target, array $state)
+    {
+        if (!is_dir(dirname($cacheFile))) {
+            @mkdir(dirname($cacheFile), 0777, true);
+        }
+        $lock = @fopen($cacheFile . '.lock', 'c');
+        if (!$lock) {
+            return $state;
+        }
+
+        try {
+            if (!@flock($lock, LOCK_EX | LOCK_NB)) {
+                return $state;
+            }
+            $state = $this->readCloudConnectCache($cacheFile, $target);
+            if (!$state['refresh']) {
+                return $state;
+            }
+
             $meta = Client::request('GET', $url, array(), array(), array(
                 'connect_timeout' => 3,
                 'timeout' => 5,
                 'return_meta' => true,
             ));
-            $status = (is_array($meta) && (int) $meta['errno'] === 0 && (int) $meta['http_code'] === 200) ? 'ok' : 'fail';
+            $status = isset($meta['errno'], $meta['http_code']) && (int) $meta['errno'] === 0 && (int) $meta['http_code'] === 200 ? 'ok' : 'fail';
+            $cached = array('target' => $target, 'status' => $status, 'checked_at' => time());
+            @file_put_contents($cacheFile, json_encode($cached), LOCK_EX);
+            return array('status' => $status, 'refresh' => false);
+        } finally {
+            fclose($lock);
         }
-
-        if (!is_dir(dirname($cacheFile))) {
-            @mkdir(dirname($cacheFile), 0777, true);
-        }
-        @file_put_contents($cacheFile, $status);
-        return $status;
     }
 
     /**
-     * 最近管理员日志：非超级管理员仅看本人；固定取 4 条
+     * 获取最近四条管理员日志，非超级管理员仅看本人。
      *
+     * @param string $action 限定日志类型，留空时查询全部操作
      * @return array
      */
-    public function getRecentAdminLogs()
+    public function getRecentAdminLogs($action = '')
     {
         $admin = auth('admin')->user();
-        $filter_admin_id = '';
-        if (is_array($admin) && isset($admin['action_list']) && $admin['action_list'] !== 'ALL') {
-            if (isset($admin['admin_id'])) {
-                $filter_admin_id = (int) $admin['admin_id'];
-            } elseif (isset($admin['user_id'])) {
-                $filter_admin_id = (int) $admin['user_id'];
+        $filter_admin_id = 0;
+        if (!isset($admin['action_list']) || $admin['action_list'] !== 'ALL') {
+            $filter_admin_id = isset($admin['admin_id']) ? (int) $admin['admin_id'] : (int) auth('admin')->id();
+            if ($filter_admin_id <= 0) {
+                return array();
             }
         }
 
-        $logs = $this->getAdminLog($filter_admin_id, 4);
+        $logs = $this->getAdminLog($filter_admin_id, 4, $action);
         return is_array($logs) ? $logs : array();
     }
 
@@ -260,26 +339,24 @@ class IndexService extends BaseService
      *
      * @param string $admin_id
      * @param string $num
+     * @param string $action 日志类型
      * @return array
      */
-    private function getAdminLog($admin_id = '', $num = '')
+    private function getAdminLog($admin_id, $num, $action)
     {
-        $log_list = array();
         $query = \Dou\Admin\Model\Manager\ManagerAdminLog::query();
         if ($admin_id) {
             $query->where('admin_id', $admin_id);
+        }
+        if ($action !== '') {
+            $query->where('action', $action);
         }
         $query->order('id DESC');
         if ($num) {
             $query->limit($num);
         }
 
-        $rows = $query->get();
-        foreach ($rows as $model) {
-            $log_list[] = ManagerService::renderAdminLogRow($model->toArray());
-        }
-
-        return $log_list;
+        return ManagerService::renderAdminLogRows($query->get());
     }
 
     /**

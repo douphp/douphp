@@ -256,6 +256,18 @@ $_LANG['input_must_include_chinese'] = '輸入內容必須包含中文';
 $_LANG['check_inputs'] = '請檢查輸入';
 
 // 郵件服務
+$_LANG['verification_invalid_or_expired'] = '驗證碼無效或已過期，請核對或重新取得。';
+$_LANG['verification_retry_after'] = '請等待 %d 秒後重試';
+$_LANG['verification_sms_limited'] = '簡訊傳送過於頻繁，請稍後重試';
+$_LANG['verification_sms_unavailable'] = '簡訊服務暫不可用，請稍後重試';
+$_LANG['verification_sms_failed'] = '簡訊傳送失敗，請稍後重試';
+$_LANG['verification_email_unavailable'] = '郵件服務暫不可用，請稍後重試';
+$_LANG['verification_email_subject'] = '電子郵件驗證碼';
+$_LANG['verification_code_label'] = '驗證碼';
+$_LANG['user_password_reset_received'] = '如果該聯絡方式已綁定帳號，請查收驗證碼或重設郵件。';
+$_LANG['user_weixin_phone_failed'] = '無法取得微信手機號碼，請稍後重試。';
+$_LANG['user_weixin_login_failed'] = '微信登入暫不可用，請稍後重試。';
+$_LANG['user_weixin_phone_required'] = '未取得手機號碼授權，請重新授權後登入。';
 $_LANG['mail_send_wrong'] = '郵件發送失敗，請聯絡管理員！';
 
 // 使用者協議

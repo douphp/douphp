@@ -62,7 +62,7 @@ class ManagerFormRequest extends FormRequest
                 'username' => 'required|admin_account|unique:admin,username,admin_id',
                 'email' => 'email|unique:admin,email,admin_id',
                 'old_password' => '',
-                'password' => 'password|confirmed',
+                'password' => 'confirmed',
                 'password_confirm' => '',
                 'action' => 'in:ADMIN,ALL,DEFINED',
                 'action_list' => 'array',
@@ -72,7 +72,7 @@ class ManagerFormRequest extends FormRequest
         return array(
             'username' => 'required|admin_account|unique:admin,username',
             'email' => 'email|unique:admin,email',
-            'password' => 'required|password|confirmed',
+            'password' => 'required|confirmed',
             'password_confirm' => '',
             'action' => 'required|in:ADMIN,ALL,DEFINED',
             'action_list' => 'array',

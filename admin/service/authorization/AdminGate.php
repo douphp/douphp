@@ -43,7 +43,7 @@ class AdminGate extends BaseService
     /**
      * 判断指定管理员是否可访问指定后台模块。
      *
-     * 超级管理员（type 非 defined）放行；defined 类型按 action_list 白名单判定，规则三段式：
+     * 超级管理员可访问维护入口。普通管理员的维护权限单独限制，自定义角色按 action_list 判定：
      *   1. 精确命中白名单 → 放行；
      *   2. 当前标识本身是独立可授项（{@see AdminMenuService::grantableNames()}）但未勾选 → 拒绝，
      *      不继承父模块（保证栏目模块 `m_category` 与 `m` 分开授权的语义）；
@@ -64,16 +64,24 @@ class AdminGate extends BaseService
      */
     public function canAccess(array $admin, $cur, $action, $targetId = 0, $parentModule = '')
     {
-        if (!isset($admin['type']) || $admin['type'] !== 'defined') {
+        $role = isset($admin['action_list']) ? $admin['action_list'] : '';
+        if ($role === 'ALL') {
+            return true;
+        }
+        if ($cur === 'manager') {
+            return $action === 'log' || $this->isManagerSelfEdit($admin, $cur, $action, (int) $targetId);
+        }
+        if ($cur === 'backup' || $cur === 'upgrade'
+            || ($cur === 'cloud' && (in_array($action, array('index', 'update', 'offline', 'open_update', 'close_update'), true)
+                || strpos($action, 'snapshot') === 0))) {
+            return false;
+        }
+        if ($role === 'ADMIN') {
             return true;
         }
 
         if (!$cur) {
             return false;
-        }
-
-        if ($this->isManagerSelfEdit($admin, $cur, $action, (int) $targetId)) {
-            return true;
         }
 
         $actionList = isset($admin['action_list']) && $admin['action_list'] !== ''

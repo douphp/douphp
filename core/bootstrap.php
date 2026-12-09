@@ -36,19 +36,37 @@ if (!file_exists(STORAGE_PATH . 'state/install.lock')
     if ($script === '' && isset($_SERVER['PHP_SELF'])) {
         $script = str_replace('\\', '/', $_SERVER['PHP_SELF']);
     }
-    $onInstall = $script !== '' && preg_match('#/install(/|$)#', $script);
-    if (!$onInstall && isset($_SERVER['REQUEST_URI'])) {
-        $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-        $onInstall = is_string($path) && preg_match('#/install(/|$)#', $path);
+    // 入口脚本相对站点根的文件路径（如 index.php、admin/index.php）：
+    // 既用于判断当前是否已位于安装向导，也用于精确推导站点根的 URL 路径。
+    $scriptRelative = '';
+    $scriptFile = isset($_SERVER['SCRIPT_FILENAME']) ? str_replace('\\', '/', $_SERVER['SCRIPT_FILENAME']) : '';
+    $rootPath = rtrim(str_replace('\\', '/', ROOT_PATH), '/');
+    if ($scriptFile !== '' && stripos($scriptFile, $rootPath . '/') === 0) {
+        $scriptRelative = substr($scriptFile, strlen($rootPath) + 1);
     }
+
+    // 只有当前入口脚本就是本站 install/ 下的脚本时才算在安装向导中；
+    // 不能匹配 URL 中任意 install 段，否则上级目录名为 install 时会被误判为已安装入口。
+    $onInstall = $scriptRelative !== '' && strpos($scriptRelative, 'install/') === 0;
     if (!$onInstall) {
         // 安装向导固定在站点根，须用根相对路径跳转：按当前 URL 相对拼接时，
         // 伪静态深链接（如 /article/1.html）会被浏览器解析成 /article/install/index.php。
+        // 站点可安装在任意层级子目录，根路径不能按固定目录层级截断，
+        // 改为从 SCRIPT_NAME 中精确剥离入口脚本的相对路径。
         $basePath = '';
         if ($script !== '') {
-            $basePath = preg_replace('#/(?:[^/]+/)?index\.php$#', '', $script);
-            if ($basePath === $script) {
-                $basePath = rtrim(str_replace('\\', '/', dirname($script)), '/');
+            if ($scriptRelative !== '') {
+                $scriptSuffix = '/' . $scriptRelative;
+                if (substr($script, -strlen($scriptSuffix)) === $scriptSuffix) {
+                    $basePath = substr($script, 0, -strlen($scriptSuffix));
+                }
+            }
+            if ($basePath === '') {
+                // 无法匹配入口脚本位置时退化为仅剥离文件名，保留当前目录层级
+                $basePath = preg_replace('#/index\.php$#', '', $script);
+                if ($basePath === $script) {
+                    $basePath = rtrim(str_replace('\\', '/', dirname($script)), '/');
+                }
             }
         }
         header('Location: ' . $basePath . '/install/index.php');

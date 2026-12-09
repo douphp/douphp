@@ -88,9 +88,8 @@ class UrlGenerator
         if (!(defined('IS_MINIPROGRAM') && IS_MINIPROGRAM)) {
             $entry = RouteManifest::getEntryByName((string) $route);
             if ($entry !== null && $entry->route_type === 'declared') {
-                // admin / api 端：URL 形态固定为 `index.php?route=<填充 pattern>`（相对各端入口脚本，
-                // 不经 ROOT_URL / 伪静态链），pattern 未消费的具名参数落 query；与前台 pseudo-static
-                // 生成路径分离，保持 UrlBuilder 的前台契约不变。
+                // admin / api 端按各自的入口基址和伪静态开关生成 URL，关闭伪静态时使用 `index.php?route=<填充 pattern>`。
+                // pattern 未消费的具名参数追加到 query。
                 $end = $entry->endNamespace();
                 if ($end === 'Admin' || $end === 'Api') {
                     return $this->buildBackendUrl($entry, $params, $options);
@@ -161,7 +160,7 @@ class UrlGenerator
      *
      * @param RouteEntry $entry 命中的 admin / api declared 条目
      * @param array $params 具名参数
-     * @param array $options page / query
+     * @param array $options page / query / backend_base（已校验的后台基址）
      * @return string
      */
     private function buildBackendUrl(RouteEntry $entry, array $params, array $options)
@@ -183,7 +182,7 @@ class UrlGenerator
             $base = defined('API_URL') ? API_URL : '';
         } else {
             $rewrite = (bool) Config::get('system.admin_rewrite', false);
-            $base = defined('ADMIN_URL') ? ADMIN_URL : '';
+            $base = isset($options['backend_base']) ? $options['backend_base'] : (defined('ADMIN_URL') ? ADMIN_URL : '');
         }
 
         $path = PrettyUrlCompiler::fill((string) $entry->pattern, $values);

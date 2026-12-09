@@ -19,6 +19,7 @@
   <div class="logo{if $pure_mode} pure{/if}"></div>
   <!-- {if $rec eq 'default'} 管理员登录页 -->
   <form action="{url link='admin.login.post'}" method="post">
+   <input type="hidden" name="token" value="{$token}">
    <div class="form">
     <div class="basic-box">
      <dl>

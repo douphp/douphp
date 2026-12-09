@@ -17,13 +17,13 @@ namespace Dou\Admin\Service\Manager;
 use Dou\Admin\Model\Manager\Manager;
 use Dou\Admin\Model\Manager\ManagerAdminLog;
 use Dou\Admin\Service\Menu\AdminMenuService;
+use Dou\Admin\Service\Auth\AuthService;
 use Dou\Core\Facade\DB;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Service\Admin\AdminLogAction;
 use Dou\Core\Service\Admin\AdminLogDetail;
 use Dou\Core\Service\BaseService;
-use Dou\Core\Support\Arr;
 use Dou\Core\Support\Util;
 
 if (!defined('IN_DOUCO')) {
@@ -81,7 +81,7 @@ class ManagerService extends BaseService
             return null;
         }
 
-        return $row;
+        return array_intersect_key($row, array_flip(array('id', 'username', 'email', 'action_list')));
     }
 
     /**
@@ -112,181 +112,235 @@ class ManagerService extends BaseService
     }
 
     /**
-     * 处理新增提交（权限用上下文中的 admin）。
+     * 新增管理员并记录审计。
      *
-     * 字段白名单与校验见 ManagerFormRequest::rules()；token 在 Controller 校验。
-     *
-     * @param array $data validated 数据
-     * @return int 新增记录主键
+     * @param array $data 已校验表单
+     * @return int 新账号 ID
      */
     public function insert(array $data)
     {
-        $admin = auth('admin')->user();
-        if ($admin['action_list'] !== 'ALL') {
-            throw new DomainException(lang('without'), route('admin.manager'));
+        if (!AuthService::validNewPassword($data['password'])) {
+            throw new DomainException(lang('manager_password_cue'), route('admin.manager.create'));
         }
-
-        $username = isset($data['username']) ? trim((string) $data['username']) : '';
-        $email = isset($data['email']) ? trim((string) $data['email']) : '';
-        $password = isset($data['password']) ? $data['password'] : '';
-        $action = isset($data['action']) ? $data['action'] : '';
-
-        if ($action === 'DEFINED') {
-            $actionListArray = isset($data['action_list'])
-                ? (is_array($data['action_list']) ? $data['action_list'] : array($data['action_list']))
-                : array();
-            if (empty($actionListArray)) {
-                throw new DomainException(lang('manager_action_list_empty'), route('admin.manager'));
+        return $this->withLockedManagers(function ($actor, $accounts) use ($data) {
+            if ($actor['action_list'] !== 'ALL') {
+                throw new DomainException(lang('without'), route('admin.manager'));
             }
-            $actionList = implode(',', $actionListArray);
-        } else {
-            $actionList = $action;
-        }
 
-        $model = Manager::create(array(
-            'username' => $username,
-            'email' => $email,
-            'password' => password_hash($password, PASSWORD_BCRYPT),
-            'action_list' => $actionList,
-            'created_at' => date('Y-m-d H:i:s'),
-        ));
-        $newId = (int) $model->getKey();
-
-        audit()->writeAdminLog((int) auth('admin')->id(), AdminLogAction::CREATE, 1, $username);
-
-        return $newId;
+            $username = trim((string) $data['username']);
+            $email = isset($data['email']) ? trim((string) $data['email']) : '';
+            $this->ensureUniqueAccount($username, $email);
+            $actionList = $this->validatedActionList($data['action'], $data);
+            $model = Manager::create(array(
+                'username' => $username,
+                'email' => $email,
+                'password' => password_hash($data['password'], PASSWORD_BCRYPT),
+                'action_list' => $actionList,
+                'created_at' => date('Y-m-d H:i:s'),
+            ));
+            $id = (int) $model->getKey();
+            if (!$id) {
+                throw new \RuntimeException('manager_insert_failed');
+            }
+            $this->auditAccount($actor, AdminLogAction::CREATE, $id, $username, ' + ' . $actionList);
+            return $id;
+        });
     }
 
     /**
-     * 处理更新提交。
+     * 更新管理员资料并撤销受影响的凭据。
      *
-     * @param array $data validated 数据
+     * @param array $data 已校验表单
      * @return void
      */
     public function update(array $data)
     {
-        $admin = auth('admin')->user();
-        $id = isset($data['id']) ? (int) $data['id'] : 0;
-        if ($id < 1) {
-            throw new DomainException(lang('illegal'), route('admin.manager'));
+        $id = (int) $data['id'];
+        $newPassword = isset($data['password']) ? $data['password'] : '';
+        if ($newPassword !== '' && !AuthService::validNewPassword($newPassword)) {
+            throw new DomainException(lang('manager_password_cue'), route('admin.manager.edit', array('id' => $id)));
         }
 
-        $managerInfoModel = Manager::find($id);
-        $managerInfo = $managerInfoModel ? $managerInfoModel->getAttributes() : null;
-        if (!$managerInfo || !is_array($managerInfo)) {
-            throw new DomainException(lang('illegal'), route('admin.manager'));
-        }
-
-        if ($admin['action_list'] !== 'ALL' && $managerInfo['username'] !== $admin['username']) {
-            throw new DomainException(lang('without'), route('admin.manager'));
-        }
-
-        $username = isset($data['username']) ? trim((string) $data['username']) : '';
-        $email = isset($data['email']) ? trim((string) $data['email']) : '';
-        $oldPassword = Arr::get($data, 'old_password', '');
-        $newPwdInput = isset($data['password']) ? $data['password'] : '';
-        $postAction = isset($data['action']) ? $data['action'] : '';
-
-        if (!($admin['action_list'] === 'ALL' && $managerInfo['username'] !== $admin['username'])) {
-            if ($oldPassword === '') {
-                throw new DomainException(lang('manager_old_password_cue'), route('admin.manager'));
+        $result = $this->withLockedManagers(function ($actor, $accounts) use ($data, $id, $newPassword) {
+            if (!isset($accounts[$id])) {
+                throw new DomainException(lang('illegal'), route('admin.manager'));
+            }
+            $account = $accounts[$id];
+            $super = $actor['action_list'] === 'ALL';
+            $self = (int) $actor['id'] === $id;
+            $action = isset($data['action']) ? $data['action'] : '';
+            if (!$super && (!$self || $action !== '' || !empty($data['action_list']))) {
+                throw new DomainException(lang('without'), route('admin.manager'));
+            }
+            if ($self && !AuthService::verifyStoredPassword(isset($data['old_password']) ? (string) $data['old_password'] : '', $account['password'])) {
+                return false;
             }
 
-            $storedPwd = $managerInfo['password'];
-            if (strlen($storedPwd) === 32 && ctype_xdigit($storedPwd)) {
-                $oldValid = (md5($oldPassword) === $storedPwd);
-                if ($oldValid) {
-                    Manager::whereKey($id)->update(array('password' => password_hash($oldPassword, PASSWORD_BCRYPT)));
-                }
-            } else {
-                $oldValid = password_verify($oldPassword, $storedPwd);
+            $username = $super ? trim((string) $data['username']) : $account['username'];
+            $email = isset($data['email']) ? trim((string) $data['email']) : '';
+            $this->ensureUniqueAccount($username, $email, $id);
+
+            $actionList = $action === '' ? $account['action_list'] : $this->validatedActionList($action, $data);
+            if ($account['action_list'] === 'ALL' && $actionList !== 'ALL') {
+                $this->ensureOtherSuper($accounts, $id);
             }
 
-            if (!isset($oldValid) || !$oldValid) {
-                audit()->writeAdminLog((int) auth('admin')->id(), AdminLogAction::UPDATE, 0, AdminLogDetail::OLD_PASSWORD_WRONG);
-                throw new DomainException(lang('manager_old_password_cue'), route('admin.manager'));
+            $update = array('username' => $username, 'email' => $email, 'action_list' => $actionList);
+            if ($newPassword !== '') {
+                $update['password'] = password_hash($newPassword, PASSWORD_BCRYPT);
+                $update['login_fail_count'] = 0;
+                $update['login_locked_at'] = null;
+                $update['token'] = '';
+                $update['token_expires_at'] = null;
             }
-        }
-
-        $newPassword = '';
-        if ($newPwdInput !== '') {
-            $newPassword = password_hash($newPwdInput, PASSWORD_BCRYPT);
-        }
-
-        $newActionList = '';
-        if ($postAction !== '') {
-            if ($postAction === 'DEFINED') {
-                $actionListArray = isset($data['action_list'])
-                    ? (is_array($data['action_list']) ? $data['action_list'] : array($data['action_list']))
-                    : array();
-                if (empty($actionListArray)) {
-                    throw new DomainException(lang('manager_action_list_empty'), route('admin.manager'));
-                }
-                $newActionList = implode(',', $actionListArray);
-            } else {
-                $newActionList = $postAction;
+            if ($newPassword !== '' || $email !== $account['email']) {
+                $update['reset_token'] = '';
+                $update['reset_token_expires_at'] = null;
             }
-        }
+            if (DB::table('admin')->where('id', $id)->update($update) === false) {
+                throw new \RuntimeException('manager_update_failed');
+            }
+            $permissions = $actionList !== $account['action_list'] ? ' [' . $account['action_list'] . '] → [' . $actionList . ']' : '';
+            $this->auditAccount($actor, AdminLogAction::UPDATE, $id, $username, $permissions);
+            return true;
+        });
 
-        $updateData = array(
-            'username' => $username,
-            'email' => $email,
-        );
-        if ($newPassword !== '') {
-            $updateData['password'] = $newPassword;
+        if (!$result) {
+            audit()->writeAdminLog((int) auth('admin')->id(), AdminLogAction::UPDATE, 0, AdminLogDetail::OLD_PASSWORD_WRONG);
+            throw new DomainException(lang('manager_old_password_cue'), route('admin.manager.edit', array('id' => $id)));
         }
-        if ($newActionList !== '') {
-            $updateData['action_list'] = $newActionList;
-        }
-        Manager::whereKey($id)->update($updateData);
-        audit()->writeAdminLog((int) auth('admin')->id(), AdminLogAction::UPDATE, 1, $username);
     }
 
     /**
-     * 删除管理员（二次确认或执行删除）。
+     * 校验角色和可授权限，空的自定义列表只保留本人功能。
      *
-     * @param int $adminId 被删管理员 id
-     * @param array $post POST 数据
-     * @return array{message: string, back_url: string, timeout: string, confirm_url: string}
-     * @throws DomainException 需确认时抛出
+     * @param string $action 角色类型
+     * @param array $data 管理员资料
+     * @return string
+     */
+    private function validatedActionList($action, array $data)
+    {
+        if (in_array($action, array('ALL', 'ADMIN'), true)) {
+            return $action;
+        }
+        $permissions = isset($data['action_list']) ? $data['action_list'] : array();
+        if ($action !== 'DEFINED' || !is_array($permissions)) {
+            throw new DomainException(lang('illegal'), route('admin.manager'));
+        }
+        $grantable = $this->menuService->grantableNames();
+        foreach ($permissions as $permission) {
+            if (!in_array($permission, $grantable, true)) {
+                throw new DomainException(lang('illegal'), route('admin.manager'));
+            }
+        }
+        return implode(',', array_unique($permissions));
+    }
+
+    /**
+     * 删除管理员，沿用原有二次确认。
+     *
+     * @param int $adminId 目标账号 ID
+     * @param array $post 表单数据
+     * @return array
      */
     public function delete($adminId, array $post)
     {
-        $admin = auth('admin')->user();
-        if ($admin['action_list'] !== 'ALL') {
-            throw new DomainException(lang('without'), route('admin.manager'));
+        return $this->withLockedManagers(function ($actor, $accounts) use ($adminId, $post) {
+            if ($actor['action_list'] !== 'ALL' || !isset($accounts[$adminId])) {
+                throw new DomainException(lang('without'), route('admin.manager'));
+            }
+            if ((int) $actor['id'] === (int) $adminId) {
+                throw new DomainException(lang('manager_del_wrong'), route('admin.manager'), '3');
+            }
+
+            $username = $accounts[$adminId]['username'];
+            if (!isset($post['confirm'])) {
+                return array(
+                    'message' => preg_replace('/d%/Ums', $username, lang('del_check')),
+                    'back_url' => route('admin.manager'),
+                    'timeout' => '30',
+                    'confirm_url' => route('admin.manager.destroy', array('id' => $adminId)),
+                );
+            }
+
+            if ($accounts[$adminId]['action_list'] === 'ALL') {
+                $this->ensureOtherSuper($accounts, $adminId);
+            }
+            if (!Manager::destroy($adminId)) {
+                throw new \RuntimeException('manager_delete_failed');
+            }
+            $this->auditAccount($actor, AdminLogAction::DELETE, $adminId, $username);
+            return array('message' => lang('manager_del_succes'), 'back_url' => route('admin.manager'));
+        });
+    }
+
+    /**
+     * 按主键顺序锁定管理员集合，使互相降权、删除和邮箱查重串行执行。
+     *
+     * @param callable $callback 账号写入操作
+     * @return mixed
+     */
+    private function withLockedManagers($callback)
+    {
+        $actorId = (int) auth('admin')->id();
+        return DB::transaction(function () use ($callback, $actorId) {
+            $accounts = array_column(DB::table('admin')->order('id ASC')->lock()->select(), null, 'id');
+            if (!isset($accounts[$actorId])) {
+                throw new DomainException(lang('without'), route('admin.index'));
+            }
+            return $callback($accounts[$actorId], $accounts);
+        });
+    }
+
+    /**
+     * 在写入事务中按数据库排序规则复核用户名和非空邮箱。
+     *
+     * @param string $username 用户名
+     * @param string $email 邮箱
+     * @param int $id 编辑时排除的管理员 ID
+     * @return void
+     */
+    private function ensureUniqueAccount($username, $email, $id = 0)
+    {
+        if (DB::table('admin')->where('id', '<>', $id)->where('username', $username)->value('id')
+            || ($email !== '' && DB::table('admin')->where('id', '<>', $id)->where('email', $email)->value('id'))) {
+            throw new DomainException(lang('manager_identity_duplicate'), route('admin.index'));
         }
+    }
 
-        $adminId = (int) $adminId;
-        $managerRowModel = Manager::find($adminId);
-        $managerRow = $managerRowModel ? $managerRowModel->getAttributes() : null;
-        if (!$managerRow || !is_array($managerRow)) {
-            throw new DomainException(lang('illegal'), route('admin.manager'));
+    /**
+     * 检查调整目标后是否仍保留其他超级管理员。
+     *
+     * @param array $accounts 已锁定的账号集合
+     * @param int $targetId 要删除或降权的管理员 ID
+     * @return void
+     */
+    private function ensureOtherSuper(array $accounts, $targetId)
+    {
+        foreach ($accounts as $account) {
+            if ((int) $account['id'] !== (int) $targetId && $account['action_list'] === 'ALL') {
+                return;
+            }
         }
+        throw new DomainException(lang('manager_last_super'), route('admin.manager'));
+    }
 
-        $username = isset($managerRow['username']) ? (string) $managerRow['username'] : '';
-
-        if ($username === $admin['username']) {
-            throw new DomainException(lang('manager_del_wrong'), route('admin.manager'), '3');
+    /**
+     * 记录账号维护结果，失败时随账号写入一同回滚。
+     *
+     * @param array $actor 操作者
+     * @param string $action 审计动作
+     * @param int $targetId 目标账号 ID
+     * @param string $username 目标账号
+     * @param string $permissions 权限变化
+     * @return void
+     */
+    private function auditAccount(array $actor, $action, $targetId, $username, $permissions = '')
+    {
+        $details = '#' . $targetId . ' ' . $username . $permissions;
+        if (!audit()->writeAdminLog((int) $actor['id'], $action, 1, $details, '', null, $actor['username'])) {
+            throw new \RuntimeException('manager_audit_write_failed');
         }
-
-        if (isset($post['confirm'])) {
-            audit()->writeAdminLog((int) auth('admin')->id(), AdminLogAction::DELETE, 1, $username);
-            Manager::destroy($adminId);
-
-            return array(
-                'message' => lang('manager_del_succes'),
-                'back_url' => route('admin.manager'),
-            );
-        }
-
-        $delCheck = preg_replace('/d%/Ums', $username, lang('del_check'));
-        return array(
-            'message' => $delCheck,
-            'back_url' => route('admin.manager'),
-            'timeout' => '30',
-            'confirm_url' => route('admin.manager.destroy', array('id' => $adminId)),
-        );
     }
 
     /**
@@ -316,7 +370,7 @@ class ManagerService extends BaseService
      */
     public function moduleOptions()
     {
-        $names = array();
+        $names = array('login' => true);
 
         foreach ((array) Config::get('module.column_module') as $value) {
             if (!in_array($value, (array) Config::get('module.no_show_menu'))) {
@@ -388,6 +442,8 @@ class ManagerService extends BaseService
 
         $filter = array(
             'admin_id' => null,
+            'actor_username' => '',
+            'legacy_admin_id' => 0,
             'action' => '',
             'module' => '',
             'ip' => '',
@@ -405,21 +461,14 @@ class ManagerService extends BaseService
             $filter['force_empty'] = true;
         } else {
             $resolvedAdminId = (int) $adminId;
-            if ($resolvedAdminId <= 0 && $username !== '') {
-                $row = Manager::findByUsername($username);
-                $resolvedAdminId = ($row && isset($row['id'])) ? (int) $row['id'] : -1;
-            }
-
             if (!$isAll) {
-                if ($resolvedAdminId > 0 && $resolvedAdminId !== $lockedAdminId) {
-                    $filter['admin_id'] = -1;
-                } else {
-                    $filter['admin_id'] = $lockedAdminId;
-                }
+                $filter['admin_id'] = $resolvedAdminId > 0 && $resolvedAdminId !== $lockedAdminId ? -1 : $lockedAdminId;
             } elseif ($resolvedAdminId > 0) {
                 $filter['admin_id'] = $resolvedAdminId;
-            } elseif ($resolvedAdminId === -1) {
-                $filter['admin_id'] = -1;
+            }
+            if ($resolvedAdminId <= 0 && $username !== '') {
+                $filter['actor_username'] = $username;
+                $filter['legacy_admin_id'] = (int) DB::table('admin')->where('username', $username)->value('id');
             }
 
             if ($action !== '' && in_array($action, AdminLogAction::all(), true)) {
@@ -454,16 +503,21 @@ class ManagerService extends BaseService
                 ->filterByIp($filter['ip'])
                 ->filterByDateStartTs($filter['date_start_ts'])
                 ->filterByDateEndTs($filter['date_end_ts']);
+            if ($filter['actor_username'] !== '') {
+                $query->where(function ($match) use ($filter) {
+                    $match->where('actor_username', $filter['actor_username']);
+                    if ($filter['legacy_admin_id'] > 0) {
+                        $match->whereOr(function ($legacy) use ($filter) {
+                            $legacy->where('actor_username', 'IS NULL', null)->where('admin_id', $filter['legacy_admin_id']);
+                        });
+                    }
+                });
+            }
         }
         $result = $query->applyDefaultOrder()
             ->paginate(15, $page, Util::normalizeQueryString($pageUrl));
 
-        $logList = array();
-        foreach ($result['list'] as $model) {
-            $logList[] = self::renderAdminLogRow($model->toArray());
-        }
-
-        return array('log_list' => $logList, 'pager' => $result['pager']);
+        return array('log_list' => self::renderAdminLogRows($result['list']), 'pager' => $result['pager']);
     }
 
     /**
@@ -499,6 +553,36 @@ class ManagerService extends BaseService
     }
 
     /**
+     * 优先使用操作者快照，批量补查旧日志记录。
+     *
+     * @param iterable $models 当前页日志模型
+     * @return array
+     */
+    public static function renderAdminLogRows($models)
+    {
+        $rows = array();
+        $legacyIds = array();
+        foreach ($models as $model) {
+            $row = $model->toArray();
+            if (empty($row['actor_username']) && $row['admin_id'] > 0) {
+                $legacyIds[] = (int) $row['admin_id'];
+            }
+            $rows[] = $row;
+        }
+
+        $usernames = $legacyIds ? DB::table('admin')->whereIn('id', array_unique($legacyIds))->column('username', 'id') : array();
+        $result = array();
+        foreach ($rows as $row) {
+            $id = (int) $row['admin_id'];
+            if (empty($row['actor_username']) && $id > 0) {
+                $row['actor_username'] = isset($usernames[$id]) ? $usernames[$id] : '#' . $id;
+            }
+            $result[] = self::renderAdminLogRow($row);
+        }
+        return $result;
+    }
+
+    /**
      * admin_log 行渲染（单一字典源）。
      *
      * 业务对象 details 与 AdminLogDetail 离散标签共存于同一列；action 字典常量
@@ -527,7 +611,7 @@ class ManagerService extends BaseService
         return array(
             'id' => isset($row['id']) ? $row['id'] : 0,
             'created_at' => isset($row['created_at']) && ($createdAtTs = Util::toTimestamp($row['created_at'])) !== null ? date('Y-m-d H:i:s', $createdAtTs) : '',
-            'username' => DB::table('admin')->where('id', (int) $row['admin_id'])->value('username'),
+            'username' => isset($row['actor_username']) ? $row['actor_username'] : '',
             'module' => $moduleLabel,
             'module_raw' => $module,
             'action' => AdminLogAction::label($action),

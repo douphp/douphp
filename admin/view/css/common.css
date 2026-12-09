@@ -282,14 +282,17 @@ p.cue {
 #dou-footer {
   height: 50px;
   background-color: #eee;
-  margin: 0 10px 0 180px;
-  color: #000000;
-  border-top: 1px solid #ddd;
+  margin-left: 180px;
 }
 #dou-footer.is-full {
   margin-left: 0;
 }
-#dou-footer ul {
+#dou-footer .footer {
+  color: #000000;
+  border-top: 1px solid #ddd;
+  margin: 0 10px;
+}
+#dou-footer .footer ul {
   text-align: center;
   padding: 15px 0;
 }
@@ -1415,7 +1418,9 @@ p.cue {
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 .btn-pill:hover {
   border-color: #0072c6;
@@ -1512,7 +1517,7 @@ p.cue {
 }
 .input[readonly] {
   border: 1px solid #ddd;
-  background-color: #E9E9E9;
+  background-color: #e9e9e9;
 }
 .checkbox-group label {
   display: inline-block;

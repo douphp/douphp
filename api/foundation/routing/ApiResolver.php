@@ -120,7 +120,7 @@ class ApiResolver
     /**
      * API 全局默认中间件栈（别名有序）。
      *
-     * user_auth 仅在 features.user 开启时进入默认栈（类缺失时 Registry 再兜底跳过）。
+     * user_auth 仅在 features.user 开启时进入默认栈。
      *
      * @return string[]
      */

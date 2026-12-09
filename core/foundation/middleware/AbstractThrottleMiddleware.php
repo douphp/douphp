@@ -46,11 +46,12 @@ abstract class AbstractThrottleMiddleware implements MiddlewareInterface, Parame
      */
     public function setRouteParameters(array $params)
     {
-        $max = isset($params[0]) ? (int) $params[0] : 0;
-        $window = isset($params[1]) ? (int) $params[1] : 60;
-        if ($max > 0 && $window > 0) {
-            $this->routeLimit = array('max' => $max, 'window' => $window);
+        $max = isset($params[0]) ? (string) $params[0] : '';
+        $window = isset($params[1]) ? (string) $params[1] : '60';
+        if (count($params) > 2 || !ctype_digit($max) || !ctype_digit($window) || (int) $max < 1 || (int) $window < 1) {
+            throw new \LogicException('Invalid throttle parameters');
         }
+        $this->routeLimit = array('max' => (int) $max, 'window' => (int) $window);
     }
 
     /**
@@ -74,12 +75,10 @@ abstract class AbstractThrottleMiddleware implements MiddlewareInterface, Parame
         $store = $this->store();
         $key = $this->resolveKey($module, $action, $sub, (string) $request->ip());
 
-        if ($store->tooMany($key, $max, $window)) {
+        if (!$store->attempt($key, $max, $window)) {
             $this->reject($store->availableIn($key));
             return null;
         }
-        $store->hit($key, $window);
-
         return $next();
     }
 
@@ -102,7 +101,7 @@ abstract class AbstractThrottleMiddleware implements MiddlewareInterface, Parame
     abstract protected function reject($retryAfter);
 
     /**
-     * 限流键：默认 module.action.ip。
+     * 限流键按端、模块、子控制器、动作与地址隔离。
      *
      * @param string $module
      * @param string $action
@@ -112,7 +111,7 @@ abstract class AbstractThrottleMiddleware implements MiddlewareInterface, Parame
      */
     protected function resolveKey($module, $action, $sub, $ip)
     {
-        return $module . '.' . $action . '.' . $ip;
+        return get_class($this) . ':' . $module . ':' . $sub . ':' . $action . ':' . $ip;
     }
 
     /**

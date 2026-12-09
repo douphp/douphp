@@ -18,7 +18,6 @@ use Dou\Core\Facade\DB;
 use Dou\Core\Facade\Session;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Support\Check;
-use Dou\Core\Support\Str;
 use Dou\Vendor\Mail\Mail;
 use Dou\Vendor\Sms\Sms;
 use Dou\Vendor\Sms\Src\Alisms;
@@ -82,14 +81,58 @@ class Captcha
      */
     public function createCaptcha($captcha_width = 80, $captcha_height = 30)
     {
+        $word = $this->createRandWord(4);
+        Session::set('captcha', hash_hmac('sha256', $word, self::secret()));
+        Session::set('captcha_time', time());
+        $im = $this->draw($word, $captcha_width, $captcha_height);
+
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+            header('Content-Type: image/png');
+        }
+
+        imagepng($im);
+        if (PHP_VERSION_ID < 80000) {
+            imagedestroy($im);
+        }
+
+        return true;
+    }
+
+    /**
+     * 生成 API 表单的图形验证码和短时挑战。
+     *
+     * @param int $formId 表单标识
+     * @return array 图形和挑战凭证
+     */
+    public function formChallenge($formId)
+    {
+        $word = $this->createRandWord(4);
+        $image = $this->draw($word, 80, 30);
+        ob_start();
+        imagepng($image);
+        $png = ob_get_clean();
+        if (PHP_VERSION_ID < 80000) {
+            imagedestroy($image);
+        }
+        $tokens = new \Dou\Core\Service\User\VerificationTokenService();
+        return array('image' => base64_encode($png), 'challenge' => $tokens->issueFormCaptcha($formId, $word));
+    }
+
+    /**
+     * 绘制验证码图案。
+     *
+     * @param string $word 验证码文本
+     * @param int $captcha_width 图像宽度
+     * @param int $captcha_height 图像高度
+     * @return resource|\GdImage 图像资源
+     */
+    private function draw($word, $captcha_width, $captcha_height)
+    {
         $captcha_width = max(80, (int) $captcha_width);
         $captcha_height = max(30, (int) $captcha_height);
-
-        $word = $this->createRandWord(4);
-
-        $secret = self::secret();
-        Session::set('captcha', hash_hmac('sha256', $word, $secret));
-        Session::set('captcha_time', time());
 
         $im = imagecreatetruecolor($captcha_width, $captcha_height);
         $bg_color = imagecolorallocate($im, 235, 236, 237);
@@ -158,19 +201,7 @@ class Captcha
             imagesetpixel($im, mt_rand(0, $captcha_width), mt_rand(0, $captcha_height), $rand_color);
         }
 
-        if (!headers_sent()) {
-            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-            header('Pragma: no-cache');
-            header('Expires: 0');
-            header('Content-Type: image/png');
-        }
-
-        imagepng($im);
-        if (PHP_VERSION_ID < 80000) {
-            imagedestroy($im);
-        }
-
-        return true;
+        return $im;
     }
 
     /**
@@ -350,89 +381,228 @@ class Captcha
         return $bytes;
     }
 
+
     /**
-     * 下发短信 / 邮件验证码。
+     * 校验发码入口并在前台保存对应场景的验证码。
      *
-     * @param string $type sms|email
-     * @param string $account
-     * @param string $captcha_token 客户端持有的图形 token（可选；与 storageCaptchaToken 配对）
-     * @param string $check 业务策略：no_allow_phone_exist 等
-     * @param string $storageCaptchaToken API 流程中由调用方显式传入
-     * @return array 含 code / msg / verification 等字段
+     * @param string $type 验证渠道
+     * @param string $account 收件地址
+     * @param string $captcha_token 表单凭据
+     * @param string $check 账号检查策略
+     * @param string $storageCaptchaToken API 表单签名
+     * @param string $purpose 前台验证用途
+     * @return array 发送结果
      */
-    public function sendCaptcha($type, $account, $captcha_token, $check, $storageCaptchaToken = '')
+    public function sendCaptcha($type, $account, $captcha_token, $check, $storageCaptchaToken = '', $purpose = '')
     {
-        if ($this->tokenCheck($captcha_token, $storageCaptchaToken) != 'ok') {
+        if ($this->tokenCheck($captcha_token, $storageCaptchaToken, $purpose) !== 'ok') {
             return array('code' => 'fail', 'msg' => lang('illegal'));
         }
 
-        $code = Str::randomByType('number', 6);
+        $result = $this->sendCode($type, $account, $check === 'no_allow_phone_exist');
+        if ($result['code'] === 'success' && !defined('IS_API')) {
+            $this->storeCode($purpose, $type, $result['verification']);
+        }
 
-        if ($type == 'sms') {
-            $mobile = Check::mobile($account) ? $account : '';
-            if ($mobile === '') {
-                return array('code' => 'fail', 'msg' => lang('user_mobile_cue'));
-            }
-            if (DB::table('user')->where('mobile', $mobile)->find() && $check == 'no_allow_phone_exist') {
-                return array('code' => 'fail', 'msg' => lang('user_mobile_exist'));
-            }
+        return $result;
+    }
 
+    /**
+     * 按收件目标限频并下发验证码。
+     *
+     * @param string $type 验证渠道
+     * @param string $account 收件地址
+     * @param bool $excludeExisting 是否排除已注册账号
+     * @param bool $deliver 是否向收件目标投递
+     * @return array 发送结果
+     */
+    public function sendCode($type, $account, $excludeExisting = false, $deliver = true)
+    {
+        $account = trim($account);
+        if ($type !== 'sms' && $type !== 'email') {
+            return array('code' => 'fail', 'msg' => lang('illegal'));
+        }
+
+        $isSms = $type === 'sms';
+        $field = $isSms ? 'mobile' : 'email';
+        $invalid = lang($isSms ? 'user_mobile_cue' : 'user_email_cue');
+        if (!($isSms ? Check::mobile($account) : Check::email($account))) {
+            return array('code' => 'fail', 'msg' => $invalid);
+        }
+        if ($excludeExisting && DB::table('user')->where($field, $account)->value('id')) {
+            return array('code' => 'fail', 'msg' => lang($isSms ? 'user_mobile_exist' : 'user_email_exist'));
+        }
+
+        $limit = $this->claimSend($type, $account);
+        if ($limit) {
+            return $limit;
+        }
+
+        $code = '';
+        while (strlen($code) < 6) {
+            foreach (unpack('C*', self::verificationRandomBytes(8)) as $byte) {
+                if ($byte < 250) {
+                    $code .= $byte % 10;
+                    if (strlen($code) === 6) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($deliver && $isSms) {
             $sms = $this->getSms();
-            if ($sms === null) {
-                return array('code' => 'fail', 'msg' => lang('mail_send_wrong'));
+            $result = $sms === null ? array('status' => 'unavailable')
+                : $sms->sendSmsResult($account, Config::get('param.sms_TemplateCode'), array('code' => $code));
+            if ($result['status'] !== 'success') {
+                $messages = array(
+                    'invalid_recipient' => $invalid,
+                    'rate_limited' => lang('verification_sms_limited'),
+                    'unavailable' => lang('verification_sms_unavailable'),
+                    'failed' => lang('verification_sms_failed'),
+                );
+                if ($result['status'] === 'rate_limited') {
+                    return array('code' => 'fail', 'msg' => $messages['rate_limited'], 'retry_after' => 60, 'provider_limited' => true);
+                }
+                return array('code' => 'fail', 'msg' => $messages[$result['status']]);
             }
-            $TemplateCode = array('code' => $code);
-            $msg = $sms->sendSms($mobile, Config::get('param.sms_TemplateCode'), $TemplateCode);
-            if ($msg != 'success') {
-                return array('code' => 'fail', 'msg' => lang('mail_send_wrong'));
+        } elseif ($deliver) {
+            $subject = Config::get('site.site_name', '') . ' ' . lang('verification_email_subject');
+            $recipient = htmlspecialchars($account, ENT_QUOTES, 'UTF-8');
+            $body = strtr(lang('verification_body'), array('u%' => $recipient, 'u％' => $recipient, 'c%' => $code));
+            $result = Mail::sendMailResult($account, $subject, $body, lang('verification_code_label') . ' ' . $code);
+            if (empty($result['success'])) {
+                $unavailable = !empty($result['configuration_error']);
+                \Dou\Core\Infra\Log\Log::error('Verification email failed', array(
+                    'channel' => 'mail',
+                    'category' => $unavailable ? 'configuration' : 'delivery',
+                    'smtp_code' => isset($result['smtp_code']) ? (int) $result['smtp_code'] : 0,
+                    'request_id' => \Dou\Core\Web\Http\ApiResponse::requestId(),
+                ));
+                return array('code' => 'fail', 'msg' => lang($unavailable ? 'verification_email_unavailable' : 'mail_send_fail'));
             }
+        }
+
+        return array(
+            'code' => 'success',
+            'msg' => 'success',
+            'verification' => array('account' => $account, 'ontime' => time(), 'code' => md5($code . DOU_SHELL)),
+        );
+    }
+
+    /**
+     * 领取前台和 API 共用的发送额度。
+     *
+     * @param string $type 验证渠道
+     * @param string $account 收件地址
+     * @return array|null 限流结果
+     */
+    public function claimSend($type, $account)
+    {
+        $store = new ThrottleStore(Config::get('security.throttle.store', STORAGE_PATH . 'state/throttle/'));
+        $key = 'verification.' . $type . '.' . hash_hmac('sha256', strtolower(trim($account)), DOU_SHELL);
+        if ($store->attempt($key, 1, 60)) {
+            return null;
+        }
+        $retryAfter = max(1, $store->availableIn($key));
+
+        return array('code' => 'fail', 'msg' => sprintf(lang('verification_retry_after'), $retryAfter), 'retry_after' => $retryAfter);
+    }
+
+    /**
+     * 生成验证码和找回凭据所需的强随机字节。
+     *
+     * @param int $length 字节数
+     * @return string 随机字节
+     */
+    public static function verificationRandomBytes($length)
+    {
+        if (function_exists('random_bytes')) {
+            return random_bytes($length);
+        }
+
+        $strong = false;
+        $bytes = function_exists('openssl_random_pseudo_bytes') ? openssl_random_pseudo_bytes($length, $strong) : false;
+        if (!$strong || !is_string($bytes) || strlen($bytes) !== $length) {
+            throw new \RuntimeException('Secure verification random source unavailable');
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * 保存成功发送的前台验证码，清理已过期记录。
+     *
+     * @param string $purpose 验证用途
+     * @param string $type 验证渠道
+     * @param array $verification 发送结果中的验证码记录
+     * @return void
+     */
+    public function storeCode($purpose, $type, array $verification)
+    {
+        $records = Session::arr('user_verification_codes');
+        foreach ($records as $key => $record) {
+            if (time() - $record['ontime'] >= 300) {
+                unset($records[$key]);
+            }
+        }
+        $records[$this->codeKey($purpose, $type, $verification['account'])] = $verification + array('attempts' => 0);
+        Session::set('user_verification_codes', $records);
+    }
+
+    /**
+     * 核验前台验证码，成功消费，三次错误后清除。
+     *
+     * @param string $purpose 验证用途
+     * @param string $type 验证渠道
+     * @param string $account 收件地址
+     * @param string $input 用户填写的验证码
+     * @return string 成功为空，否则返回语言键
+     */
+    public function consumeCode($purpose, $type, $account, $input)
+    {
+        $key = $this->codeKey($purpose, $type, $account);
+        $records = Session::arr('user_verification_codes');
+        if (!isset($records[$key])) {
+            return 'verification_invalid_or_expired';
+        }
+
+        $record = $records[$key];
+        $error = time() - $record['ontime'] >= 300 ? 'verification_outtime'
+            : (hash_equals($record['code'], md5($input . DOU_SHELL)) ? '' : 'verification_wrong');
+        if ($error !== 'verification_wrong' || ++$record['attempts'] >= 3) {
+            unset($records[$key]);
         } else {
-            $email = Check::email($account) ? $account : '';
-            if ($email === '') {
-                return array('code' => 'fail', 'msg' => lang('user_email_cue'));
-            }
-            if (DB::table('user')->where('email', $email)->find() && $check == 'no_allow_phone_exist') {
-                return array('code' => 'fail', 'msg' => lang('user_email_exist'));
-            }
-
-            $subject = Config::get('site.site_name', '') . lang('user_email_check');
-            $body = preg_replace('/u%/Ums', $account, lang('verification_body'));
-            $body = preg_replace('/c%/Ums', $code, $body);
-            $msg = Mail::sendMail($email, $subject, $body, lang('mail_altbody'));
-            if ($msg != 'success') {
-                return array('code' => 'fail', 'msg' => lang('mail_send_wrong'));
-            }
+            $records[$key] = $record;
         }
+        Session::set('user_verification_codes', $records);
 
-        if (defined('IS_API')) {
-            return array(
-                'code' => 'success',
-                'msg' => 'success',
-                'verification' => array(
-                    'account' => $account,
-                    'ontime' => time(),
-                    'code' => md5($code . DOU_SHELL),
-                ),
-            );
-        }
+        return $error;
+    }
 
-        $verid = (string) Session::get('verid', 'verification');
-        Session::set($verid, $account, 'account');
-        Session::set($verid, time(), 'ontime');
-        Session::set($verid, md5($code . DOU_SHELL), 'code');
-
-        return array('code' => 'success', 'msg' => 'success');
+    /**
+     * 构造会话内的验证码索引。
+     *
+     * @param string $purpose 验证用途
+     * @param string $type 验证渠道
+     * @param string $account 收件地址
+     * @return string 会话索引
+     */
+    private function codeKey($purpose, $type, $account)
+    {
+        return $purpose . ':' . $type . ':' . strtolower(trim($account));
     }
 
     /**
      * 颁发图形 token：8 位 hex；写入 session 槽供后续 sendCaptcha 校验配对。
      *
+     * @param string $purpose 业务用途
      * @return string
      */
-    public function tokenSet()
+    public function tokenSet($purpose = '')
     {
         $token = substr(bin2hex(self::secureRandomBytes(8)), 0, 8);
-        Session::set($this->tempId(), $token);
+        Session::set($this->tempId() . $purpose, $token);
         return $token;
     }
 
@@ -441,9 +611,10 @@ class Captcha
      *
      * @param string $captcha_token
      * @param string $storageCaptchaToken API 流程显式传入；非空时优先采用
+     * @param string $purpose 前台业务用途
      * @return string ok|wrong
      */
-    public function tokenCheck($captcha_token, $storageCaptchaToken = '')
+    public function tokenCheck($captcha_token, $storageCaptchaToken = '', $purpose = '')
     {
         // API 无 session：客户端回传 raw token + md5(raw + DOU_SHELL) 哈希，服务端重算比对。
         // 不能直接把 storage 值当“期望值”与 raw 比较，否则两者传同一任意值即可绕过。
@@ -452,7 +623,7 @@ class Captcha
             return hash_equals($expected, (string) $storageCaptchaToken) ? 'ok' : 'wrong';
         }
 
-        $stored = (string) Session::get($this->tempId(), '');
+        $stored = (string) Session::get($this->tempId() . $purpose, '');
         if ($stored !== '' && hash_equals($stored, (string) $captcha_token)) {
             return 'ok';
         }

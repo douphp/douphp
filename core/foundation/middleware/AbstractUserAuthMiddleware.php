@@ -56,9 +56,10 @@ abstract class AbstractUserAuthMiddleware implements MiddlewareInterface, Parame
     public function setRouteParameters(array $params)
     {
         $mode = isset($params[0]) ? strtolower(trim((string) $params[0])) : '';
-        if (in_array($mode, array('public', 'optional', 'required'), true)) {
-            $this->routeModeOverride = $mode;
+        if (count($params) !== 1 || !in_array($mode, array('public', 'optional', 'required'), true)) {
+            throw new \LogicException('Invalid user_auth mode');
         }
+        $this->routeModeOverride = $mode;
     }
 
     public function __construct()
@@ -139,8 +140,11 @@ abstract class AbstractUserAuthMiddleware implements MiddlewareInterface, Parame
         $decision = UserAuthPolicy::resolve($module, $action, $sub, $parent, $this->authModes, $this->workRequired);
         $mode = $this->routeModeOverride !== null ? $this->routeModeOverride : $decision['mode'];
         $workRequired = (bool) $decision['workRequired'];
+        if ($workRequired) {
+            $mode = 'required';
+        }
 
-        // public：匿名直达，不解析登录态、不注入
+        // public：直接放行，保留本请求已有的身份上下文。
         if ($mode === 'public') {
             return $next();
         }

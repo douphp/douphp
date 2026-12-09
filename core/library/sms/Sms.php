@@ -36,10 +36,10 @@ class Sms
      * @param string $accessKeyId     可选覆盖：阿里云 AccessKeyId。
      * @param string $accessKeySecret 可选覆盖：阿里云 AccessKeySecret。
      * @param string $signName        可选覆盖：短信签名。
-     * @param bool   $security        是否启用 HTTPS。
+     * @param bool|null $security     是否启用 HTTPS，默认跟随站点协议。
      * @return Alisms
      */
-    public function createClient($client = 'web', $storageSmsToken = '', $accessKeyId = '', $accessKeySecret = '', $signName = '', $security = false)
+    public function createClient($client = 'web', $storageSmsToken = '', $accessKeyId = '', $accessKeySecret = '', $signName = '', $security = null)
     {
         return new Alisms($client, $storageSmsToken, $accessKeyId, $accessKeySecret, $signName, $security);
     }

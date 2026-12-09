@@ -115,16 +115,18 @@ class ManagerController extends BaseController
         }
 
         $admin = auth('admin')->user();
-        if ($admin['action_list'] !== 'ALL' && $managerInfo['username'] !== $admin['username']) {
+        if ($admin['action_list'] !== 'ALL' && (int) $admin['admin_id'] !== $id) {
             throw new DomainException(lang('without'), route('admin.manager'));
         }
 
-        $ifCheck = !($admin['action_list'] === 'ALL' && $managerInfo['username'] !== $admin['username']);
+        $ifCheck = (int) $admin['admin_id'] === $id;
 
         return $this->view('manager.htm', [
             'ur_here' => lang('manager'),
             'page_actions' => array(
-                array('href' => route('admin.manager'), 'text' => lang('manager_list'), 'style' => ''),
+                $admin['action_list'] === 'ALL'
+                    ? array('href' => route('admin.manager'), 'text' => lang('manager_list'), 'style' => '')
+                    : array('href' => route('admin.manager.log'), 'text' => lang('manager_log'), 'style' => ''),
             ),
             'rec' => 'edit',
             'if_check' => $ifCheck,

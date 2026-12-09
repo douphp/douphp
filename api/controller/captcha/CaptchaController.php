@@ -87,6 +87,10 @@ class CaptchaController extends BaseController
             (string) $request->post('storage_captcha_token', '')
         );
         // {@see \Dou\Core\Infra\Security\Captcha::sendCaptcha} 契约：返回 array{code:'success'|'fail', msg:string, verification?:array}。
+        if (!empty($result['retry_after'])) {
+            header('Retry-After: ' . (int) $result['retry_after']);
+            return ApiResponse::error(ApiCodes::RATE_LIMITED, $result['msg'], array(), 429, array('retry_after' => $result['retry_after']));
+        }
         if (!is_array($result) || !isset($result['code']) || $result['code'] !== 'success') {
             $message = (is_array($result) && !empty($result['msg'])) ? (string) $result['msg'] : (string) lang('illegal');
             return ApiResponse::error(ApiCodes::BUSINESS_RULE_VIOLATION, $message, array(), 422);

@@ -48,7 +48,7 @@ class FormService extends BaseService
     private $captcha;
 
     /** @var array 保留键：不写入 data JSON（post / post_data 是小程序传输信封） */
-    private static $reservedKeys = array('form_id', 'token', 'captcha', 'draft_token', 'source_url', 'post', 'post_data');
+    private static $reservedKeys = array('form_id', 'token', 'captcha', 'captcha_challenge', 'draft_token', 'source_url', 'post', 'post_data');
 
     /** @var array 模板自定义字段的收纳上限 */
     private static $customLimits = array('count' => 50, 'length' => 5000, 'bytes' => 204800);
@@ -163,6 +163,7 @@ class FormService extends BaseService
             'name' => language()->langValue(isset($row['name']) ? $row['name'] : '', 'form', $formId, 'name'),
             'content' => language()->langValue(isset($row['content']) ? $row['content'] : '', 'form', $formId, 'content'),
             'captcha' => !empty($row['captcha']) ? 1 : 0,
+            'captcha_required' => Config::get('site.captcha', false) && !empty($row['captcha']),
             'require_login' => !empty($row['require_login']) ? 1 : 0,
             'success_message' => isset($row['success_message']) ? (string) $row['success_message'] : '',
             'success_url' => isset($row['success_url']) ? (string) $row['success_url'] : '',
@@ -272,7 +273,10 @@ class FormService extends BaseService
         // 5. 验证码：站点总开关与表单开关同时为真才校验
         if (Config::get('site.captcha', false) && !empty($form['captcha'])) {
             $captchaRaw = isset($post['captcha']) ? (string) $post['captcha'] : '';
-            if (!$this->captcha->verify($captchaRaw)) {
+            $validCaptcha = isset($context['verify_captcha'])
+                ? call_user_func($context['verify_captcha'], $captchaRaw)
+                : $this->captcha->verify($captchaRaw);
+            if (!$validCaptcha) {
                 return $this->failure(lang('check_inputs'), $backUrl, array('captcha' => lang('captcha_wrong')));
             }
         }

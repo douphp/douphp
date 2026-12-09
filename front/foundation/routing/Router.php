@@ -14,6 +14,8 @@
 
 namespace Dou\Front\Foundation\Routing;
 
+use Dou\Core\Foundation\Configuration\Config;
+use Dou\Core\Service\Snapshot\RestoreLock;
 use Dou\Core\Foundation\Container\Container;
 use Dou\Core\Web\Http\Request;
 use Dou\Core\Web\Http\Response;
@@ -43,6 +45,15 @@ class Router
         $request = $container->make(Request::class);
 
         $plan = FrontResolver::resolve($request, $container);
+        if ($plan->fqcn === \Dou\Front\Controller\Plugin\PluginController::class && $plan->method === 'notify') {
+            $retry = RestoreLock::paymentRetry(isset($plan->params['plugin_id']) ? $plan->params['plugin_id'] : '');
+            return RestoreLock::run(ROOT_PATH, LOCK_SH, function () use ($plan, $container, $retry) {
+                return RestoreLock::isActive(ROOT_PATH) ? $retry : Dispatcher::run($plan, $container);
+            }, $retry);
+        }
+        if (Config::get('site.site_closed', false) || RestoreLock::isActive(ROOT_PATH)) {
+            return new Response('<p>' . htmlspecialchars(lang('site_closed'), ENT_QUOTES, DOU_CHARSET) . '</p>', 503);
+        }
         if ($plan->isNotFound()) {
             return message()->respond('page_wrong', HOME_URL);
         }

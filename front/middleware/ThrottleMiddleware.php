@@ -86,7 +86,10 @@ class ThrottleMiddleware extends AbstractThrottleMiddleware
         if (!headers_sent()) {
             header('Retry-After: ' . (int) $retryAfter);
         }
-        $msg = lang_has('request_throttled') ? (string) lang('request_throttled') : (string) lang('illegal');
+        $msg = sprintf(lang('verification_retry_after'), max(1, $retryAfter));
+        if (request()->wantsJson() || request()->isAjax()) {
+            \Dou\Core\Web\Http\ApiResponse::throwError(\Dou\Core\Foundation\Api\ApiCodes::RATE_LIMITED, $msg, array(), 429, array('retry_after' => $retryAfter));
+        }
 
         throw new DomainException($msg, HOME_URL);
     }

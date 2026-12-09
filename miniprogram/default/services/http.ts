@@ -178,7 +178,7 @@ function maybeShowServerDebugModal(err: ApiError): void {
   })
 }
 
-function runErrorInterceptors(err: ApiError, config: RequestConfig): void {
+export function runErrorInterceptors(err: ApiError, config: RequestConfig): void {
   decorateErrorForDebug(err)
   debugLogError(config, err)
   maybeShowServerDebugModal(err)
@@ -191,13 +191,29 @@ function runErrorInterceptors(err: ApiError, config: RequestConfig): void {
   }
 }
 
+let authSession = 0
+
+export function currentAuthSession(): number {
+  return authSession
+}
+
+export function advanceAuthSession(): void {
+  authSession++
+  clearCache()
+}
+
+export function staleSessionError(): ApiError {
+  return new ApiError({ code: 'STALE_SESSION', message: '登录状态已切换', statusCode: 0 })
+}
+
 function cacheKey(config: RequestConfig): string {
-  return (config.method || 'GET') + ' ' + config.url + ' ' + JSON.stringify(config.data || {})
+  return authSession + ' ' + (config.method || 'GET') + ' ' + config.url + ' ' + JSON.stringify(config.data || {})
 }
 
 /** 核心请求：解析信封，成功 resolve data<T>，失败 reject ApiError */
 export function request<T = any>(config: RequestConfig, opts?: RequestOpts): Promise<T> {
   const options = opts || {}
+  const session = currentAuthSession()
   let cfg: RequestConfig = {
     url: config.url,
     data: config.data || {},
@@ -246,6 +262,10 @@ export function request<T = any>(config: RequestConfig, opts?: RequestOpts): Pro
       timeout: cfg.timeout,
       header: cfg.header,
       success(res) {
+        if (session !== currentAuthSession()) {
+          reject(staleSessionError())
+          return
+        }
         const body = res && res.data
         const status = (res && res.statusCode) || 0
 
@@ -328,6 +348,10 @@ export function request<T = any>(config: RequestConfig, opts?: RequestOpts): Pro
           message: (err && err.errMsg) || '网络异常',
           statusCode: 0,
         })
+        if (session !== currentAuthSession()) {
+          reject(staleSessionError())
+          return
+        }
         runErrorInterceptors(netErr, cfg)
         reject(netErr)
       },

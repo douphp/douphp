@@ -15,6 +15,7 @@
 namespace Dou\Admin\Middleware;
 
 use Dou\Core\Foundation\Middleware\MiddlewareInterface;
+use Dou\Core\Web\Http\ApiResponse;
 use Dou\Core\Web\Http\HttpResponseException;
 
 if (!defined('IN_DOUCO')) {
@@ -43,6 +44,10 @@ class AuthMiddleware implements MiddlewareInterface
     {
         $adminInfo = auth('admin')->restoreFromSession((string) request()->ip());
         if (!$adminInfo) {
+            if (request()->wantsJson()) {
+                ApiResponse::throwError('UNAUTHORIZED', lang('login_timeout', lang('illegal')), array(), 401,
+                    array('jump_url' => route('admin.login')));
+            }
             throw new HttpResponseException(redirect(route('admin.login')));
         }
 

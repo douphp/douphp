@@ -148,6 +148,9 @@ class UrlResolver
                 ->where('number', 'IN', $fileNumbers)
                 ->select();
             foreach ((array) $rows as $row) {
+                if (empty($row['file'])) {
+                    continue;
+                }
                 if ($thumb) {
                     $parts = explode('.', $row['file']);
                     if (count($parts) < 2) {

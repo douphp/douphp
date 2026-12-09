@@ -81,12 +81,6 @@
        </div>
       </div>
       <div class="form-item">
-       <div class="form-label">{$lang.attach_download}</div>
-       <div class="input-block">
-        {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$attach_list_html}
-       </div>
-      </div>
-      <div class="form-item">
        <div class="form-label">{$lang.keywords}</div>
        <div class="input-block">
         <input type="text" name="keywords" value="{$page.keywords}" size="113" class="input" />
@@ -111,6 +105,12 @@
          <input type="radio" name="mode" id="mode_1" value="visualize" {if $page.mode eq 'visualize' } checked="true" {/if}>
          {$lang.page_mode_visualize}</label>
         <p class="cue">{$lang.page_mode_cue}</p>
+       </div>
+      </div>
+      <div class="form-item">
+       <div class="form-label">{$lang.attach_download}</div>
+       <div class="input-block">
+        {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$attach_list_html}
        </div>
       </div>
       <div class="form-item">

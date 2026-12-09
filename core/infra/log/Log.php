@@ -553,7 +553,11 @@ class Log
                 continue;
             }
             $name = substr($pair, 0, $eq);
-            if (static::isSensitiveKey(urldecode($name))) {
+            $decodedName = urldecode($name);
+            $isResetCode = strtolower($decodedName) === 'code'
+                && preg_match('~(?:^|[=/])login/password_reset(?:_post)?(?:[/&?]|$)~i', urldecode($url));
+            if ($isResetCode || static::isSensitiveKey($decodedName) || (strtolower($decodedName) === 'key'
+                && preg_match('~(?:^|[=/])vip/cron(?:[/&?]|$)~i', urldecode($url)))) {
                 $pairs[$i] = $name . '=' . self::REDACTED;
             }
         }

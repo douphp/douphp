@@ -18,7 +18,6 @@ use Dou\Api\Facade\Auth;
 use Dou\Api\Service\Miniprogram\MiniprogramCatalogQuery;
 use Dou\Core\Bootstrap\SiteBootstrap;
 use Dou\Core\Bootstrap\SystemBootstrap;
-use Dou\Core\Foundation\Api\ApiCodes;
 use Dou\Core\Foundation\Auth\GuestGuard;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Container\Container;
@@ -30,7 +29,6 @@ use Dou\Core\Service\Nav\MiniprogramNavigationBuilder;
 use Dou\Core\Service\Pricing\PricingService;
 use Dou\Core\Support\Cdkey;
 use Dou\Core\Support\Util;
-use Dou\Core\Web\Http\ApiResponse;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -72,7 +70,6 @@ class Init
         $this->bootCore();
         $this->applyMiniprogramPackage();
         $this->loadLanguageAndModules();
-        $this->checkSiteClosed();
 
         ob_start();
     }
@@ -294,18 +291,4 @@ class Init
     // 站点关闭检测
     // -----------------------------------------------------------------------
 
-    /**
-     * 站点关闭检测（JSON 输出）
-     *
-     * @return void
-     */
-    private function checkSiteClosed()
-    {
-        if (Config::get('site.site_closed', false)) {
-            $message = lang('site_closed');
-            // 站点关闭：业务语义靠近 SERVER_ERROR 家族，HTTP 503 用以兼容运维探活。
-            ApiResponse::error(ApiCodes::SERVER_ERROR, $message, array(), 503)->send();
-            exit();
-        }
-    }
 }

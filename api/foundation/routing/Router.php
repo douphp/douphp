@@ -14,6 +14,8 @@
 
 namespace Dou\Api\Foundation\Routing;
 
+use Dou\Core\Foundation\Configuration\Config;
+use Dou\Core\Service\Snapshot\RestoreLock;
 use Dou\Core\Foundation\Api\ApiCodes;
 use Dou\Core\Foundation\Container\Container;
 use Dou\Core\Web\Http\ApiResponse;
@@ -55,14 +57,25 @@ class Router
         Cors::apply($request);
 
         $plan = ApiResolver::resolve($request, $container);
+        if ($plan->fqcn === \Dou\Api\Controller\Pay\PaymentNotifyController::class && $plan->method === 'notify') {
+            $retry = RestoreLock::paymentRetry(isset($plan->params['plugin_id']) ? $plan->params['plugin_id'] : '');
+            return RestoreLock::run(ROOT_PATH, LOCK_SH, function () use ($plan, $container, $retry) {
+                return RestoreLock::isActive(ROOT_PATH) ? $retry : Dispatcher::run($plan, $container);
+            }, $retry);
+        }
+        if (Config::get('site.site_closed', false) || RestoreLock::isActive(ROOT_PATH)) {
+            return ApiResponse::error(ApiCodes::SERVER_ERROR, lang('site_closed'), array(), 503);
+        }
         if ($plan->isMethodNotAllowed()) {
-            return ApiResponse::error(
+            $response = ApiResponse::error(
                 ApiCodes::NOT_FOUND,
                 'Method Not Allowed',
                 array(),
                 405,
                 array('allow' => $plan->allowedMethods)
             );
+            $response->setHeader('Allow', implode(', ', $plan->allowedMethods));
+            return $response;
         }
         if ($plan->isNotFound()) {
             return ApiResponse::error(ApiCodes::NOT_FOUND, 'Not Found', array(), 404);

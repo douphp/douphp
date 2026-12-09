@@ -397,8 +397,9 @@
     }, function (jqXHR, textStatus) {
       stopDownloadPoll();
       var parsed = jqXHR && jqXHR.responseJSON ? jqXHR.responseJSON : null;
-      if (parsed && typeof parsed === 'object' && parsed.error) {
+      if (parsed && typeof parsed === 'object' && (parsed.error || parsed.message)) {
         clearActiveSpinner();
+        parsed.error = parsed.error || parsed.message;
         showFailure(parsed);
         return $.Deferred().reject().promise();
       }

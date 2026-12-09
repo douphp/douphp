@@ -27,9 +27,7 @@
  *                     部署在负载均衡 / Nginx 反代后时，把代理出口 IP 配进来才采信转发头。
  *                     该名单同时决定 bootstrap 的 HTTP / IS_HTTPS：反代终止 TLS 时
  *                     只有命中名单，X-Forwarded-Proto: https 才会被当作真实协议。
- *                     例外：连接落在回环地址（REMOTE_ADDR / SERVER_ADDR 为 127.0.0.1 或 ::1）
- *                     时视为本机反代自动采信 X-Forwarded-Proto；未启用 mod_remoteip 时
- *                     Request::ip() 也会自动展开 X-Forwarded-For，无需在此配置。
+ *                     本机反代也需显式配置，并由代理规范化 X-Forwarded-Proto。
  *   trusted_hosts   - 可信 Host 白名单（精确域名或 '*.example.com' 子域通配）。空 = 不校验；
  *                     非空时 Request::host() 对未命中的 Host 回落到名单首项，
  *                     防止客户端伪造 Host 头污染对外 URL（邮件链接 / 跳转 / 缓存投毒）。

@@ -256,6 +256,18 @@ $_LANG['input_must_include_chinese'] = 'The input must contain Chinese character
 $_LANG['check_inputs'] = 'Please check your input.';
 
 // Email Service
+$_LANG['verification_invalid_or_expired'] = 'The verification code is invalid or has expired. Check it or request a new code.';
+$_LANG['verification_retry_after'] = 'Please try again in %d seconds.';
+$_LANG['verification_sms_limited'] = 'Too many SMS requests. Please try again later.';
+$_LANG['verification_sms_unavailable'] = 'SMS service is temporarily unavailable. Please try again later.';
+$_LANG['verification_sms_failed'] = 'Could not send the SMS. Please try again later.';
+$_LANG['verification_email_unavailable'] = 'Email service is temporarily unavailable. Please try again later.';
+$_LANG['verification_email_subject'] = 'Email verification code';
+$_LANG['verification_code_label'] = 'Verification code';
+$_LANG['user_password_reset_received'] = 'If this contact is linked to an account, check for a verification code or password reset email.';
+$_LANG['user_weixin_phone_failed'] = 'Could not retrieve your phone number from WeChat. Please try again later.';
+$_LANG['user_weixin_login_failed'] = 'WeChat sign-in is temporarily unavailable. Please try again later.';
+$_LANG['user_weixin_phone_required'] = 'Phone authorization is required. Please authorize access and try again.';
 $_LANG['mail_send_wrong'] = 'Failed to send the email. Please contact the administrator.';
 
 // User Agreement

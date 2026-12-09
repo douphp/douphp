@@ -72,7 +72,9 @@ class MaintenanceModeService
             }
         }
 
-        $this->setSiteClosed(true);
+        if (!$this->setSiteClosed(true)) {
+            return array('ok' => false, 'was_closed' => !empty($state['was_closed']), 'error' => '无法开启维护模式');
+        }
 
         return array('ok' => true, 'was_closed' => !empty($state['was_closed']), 'error' => '');
     }
@@ -88,32 +90,21 @@ class MaintenanceModeService
         if ($state === null) {
             return;
         }
-        $this->setSiteClosed(!empty($state['was_closed']));
-        @unlink($this->stateFile);
+        if ($this->setSiteClosed(!empty($state['was_closed']))) {
+            @unlink($this->stateFile);
+        }
     }
 
     /**
-     * 还原中断超时兜底：维护状态超过阈值仍存在，直接恢复原值。
+     * 判定无进度文件的维护标记是否已超过兜底时限。
      *
-     * 正常情况只做一次 is_file（文件不存在立即返回），可安全地挂在后台每个 GET
-     * 请求上，避免「还原任务中断 → 前台长期关闭」。
-     *
-     * @param int $seconds 超时阈值（秒）
-     * @return bool 是否执行了恢复
+     * @param int $seconds 超时阈值
+     * @return bool 是否超过阈值
      */
-    public function recoverIfStale($seconds = 86400)
+    public function isOrphaned($seconds)
     {
         $state = $this->state();
-        if ($state === null) {
-            return false;
-        }
-        $since = isset($state['since']) ? (int) $state['since'] : 0;
-        if ($since > 0 && time() - $since <= (int) $seconds) {
-            return false;
-        }
-        $this->restore();
-
-        return true;
+        return $state !== null && isset($state['since']) && time() - (int) $state['since'] > (int) $seconds;
     }
 
     /**
@@ -144,8 +135,8 @@ class MaintenanceModeService
     /**
      * 写 site_closed（DB + 本请求内 Config 同步）。
      *
-     * @param bool $closed
-     * @return void
+     * @param bool $closed 是否关闭站点
+     * @return bool 是否保存成功
      */
     protected function setSiteClosed($closed)
     {
@@ -153,10 +144,11 @@ class MaintenanceModeService
         try {
             DB::table('config')->where('name', 'site_closed')->update(array('value' => $value));
         } catch (\Exception $e) {
-            // 无 DB 连接时（极端场景）不阻断：状态文件仍是恢复依据
+            return false;
         } catch (\Throwable $e) {
-            // PHP 7+ 的 \Error 同样吞掉
+            return false;
         }
         Config::set('site.site_closed', $closed ? 1 : 0);
+        return true;
     }
 }

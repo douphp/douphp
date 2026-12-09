@@ -22,8 +22,10 @@ App<IAppOption>({
 
   onLaunch(options) {
     // UNAUTHORIZED 统一登出（拦截器只装一次）
-    http.onError(function (err) {
-      if (err.code === 'UNAUTHORIZED') {
+    http.onError(function (err, context) {
+      const sent = context.config.header?.Authorization
+      const current = 'Bearer ' + (wx.getStorageSync('api_token') || '')
+      if ((err.code === 'UNAUTHORIZED' || err.statusCode === 401) && sent === current && current !== 'Bearer ') {
         authStore.logout()
       }
     })

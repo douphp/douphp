@@ -113,8 +113,7 @@
     }
 
     /**
-     * 失败文案：入口对 AJAX 异常返回 200 + dou_msg.htm 整页提示（如上传超限），
-     * 提取 <h2> 文案；JSON envelope 取 message；其余剥标签截断。
+     * 失败文案：JSON 响应取 message，旧版 HTML 提示提取标题。
      */
     function errorText(xhr) {
         if (xhr && typeof xhr.responseText === 'string' && xhr.responseText !== '') {
@@ -161,6 +160,7 @@
 
         function post() {
             xhr.open('POST', options.url, true);
+            xhr.setRequestHeader('Accept', 'application/json');
             xhr.timeout = options.timeout || 120000;
             xhr.upload.onprogress = function (event) {
                 if (event.lengthComputable) {

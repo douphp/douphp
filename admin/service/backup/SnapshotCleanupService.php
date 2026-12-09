@@ -45,9 +45,6 @@ class SnapshotCleanupService
     /** @var SnapshotRetention */
     private $retention;
 
-    /** @var MaintenanceModeService */
-    private $maintenance;
-
     /**
      * @param string $rootPath 站点根目录
      */
@@ -56,7 +53,6 @@ class SnapshotCleanupService
         $this->rootPath = rtrim(str_replace('\\', '/', (string) $rootPath), '/') . '/';
         $this->repository = new SnapshotRepository($this->rootPath);
         $this->retention = new SnapshotRetention($this->rootPath);
-        $this->maintenance = new MaintenanceModeService($this->rootPath);
     }
 
     /**
@@ -95,7 +91,7 @@ class SnapshotCleanupService
      */
     public function runScheduled()
     {
-        $this->maintenance->recoverIfStale(RestoreService::STALE_SECONDS);
+        (new RestoreService($this->rootPath))->cleanupStaleStates();
 
         if (!$this->retention->isDue()) {
             return null;

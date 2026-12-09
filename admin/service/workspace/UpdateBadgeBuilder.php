@@ -91,6 +91,13 @@ class UpdateBadgeBuilder extends BaseService
             ),
             $number
         );
+        $admin = auth('admin')->user();
+        if (!isset($admin['action_list']) || $admin['action_list'] !== 'ALL') {
+            $number['update'] = 0;
+            $number['patch'] = 0;
+            $number['system'] = 0;
+            return $number;
+        }
         $number['system'] = (int) $number['update'] + (int) $number['patch'] + (int) $number['module'] + (int) $number['theme'] + (int) $number['plugin'];
 
         return $number;

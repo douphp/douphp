@@ -41,6 +41,7 @@ class ThrottleMiddleware extends AbstractThrottleMiddleware
         'user/register_post' => array('max' => 5, 'window' => 60),
         'user/password_reset_post' => array('max' => 5, 'window' => 300),
         'captcha/verification' => array('max' => 5, 'window' => 300),
+        'form/captcha' => array('max' => 30, 'window' => 60),
 
         // 公共匿名写接口：与各 controller 业务层 isWaterByIp 互补，前置按 IP 拦高频。
         'guestbook/store' => array('max' => 5, 'window' => 300),
@@ -93,8 +94,8 @@ class ThrottleMiddleware extends AbstractThrottleMiddleware
         if (!headers_sent()) {
             header('Retry-After: ' . (int) $retryAfter);
         }
-        $msg = lang_has('request_throttled') ? (string) lang('request_throttled') : 'request_throttled';
-        ApiResponse::error(ApiCodes::RATE_LIMITED, $msg, array(), 429)->send();
+        $msg = sprintf(lang('verification_retry_after'), max(1, $retryAfter));
+        ApiResponse::error(ApiCodes::RATE_LIMITED, $msg, array(), 429, array('retry_after' => $retryAfter))->send();
         exit;
     }
 }

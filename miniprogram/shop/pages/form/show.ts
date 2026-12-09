@@ -3,6 +3,7 @@ import { createStoreBindings } from '../../libs/mobx-miniprogram-bindings/index.
 import { authStore, commonStore } from '../../stores/index.js'
 import { http } from '../../services/http.js'
 import { route } from '../../utils/route.js'
+import { isTabBarPath, normalizePagePath } from '../../utils/tabbar.js'
 import { douMsg, showShareMenu } from '../../utils/ui.js'
 
 Page({
@@ -10,6 +11,10 @@ Page({
     post_data: [],
     pickerIndexes: {},
     success: false,
+    captchaImage: '',
+    captchaChallenge: '',
+    captchaAnswer: '',
+    captchaLoading: false,
   } as Record<string, any>,
 
   onLoad(options) {
@@ -47,6 +52,7 @@ Page({
         })
 
         wx.setStorageSync('shareTitle', data.form.name)
+        if (data.form.captcha_required) that.refreshCaptcha()
       })
       .catch(function (err) {
         douMsg(err.message || 'request_failed')
@@ -54,17 +60,53 @@ Page({
   },
 
   onUnload() {
+    this.removeCaptchaImage()
     if (this.storeBindings) {
       this.storeBindings.destroyStoreBindings()
+    }
+  },
+
+  removeCaptchaImage() {
+    const image = this.data.captchaImage
+    if (image) wx.getFileSystemManager().unlink({ filePath: image })
+  },
+
+  updateCaptchaAnswer(e: WechatMiniprogram.CustomEvent) {
+    this.setData({ captchaAnswer: e.detail.value })
+  },
+
+  async refreshCaptcha() {
+    if (this.data.captchaLoading || !this.data.form?.form_id) return
+    this.removeCaptchaImage()
+    this.setData({ captchaLoading: true, captchaImage: '', captchaAnswer: '', captchaChallenge: '' })
+    try {
+      const data = await http.get(route('form.captcha', { id: this.data.form.form_id }), {}, { dedupe: false })
+      const path = wx.env.USER_DATA_PATH + '/form-captcha-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.png'
+      wx.getFileSystemManager().writeFileSync(path, data.image, 'base64')
+      this.setData({ captchaImage: path, captchaChallenge: data.challenge })
+    } catch (err) {
+      douMsg((err as Error).message || 'request_failed')
+    } finally {
+      this.setData({ captchaLoading: false })
     }
   },
 
   formSubmit(e: WechatMiniprogram.CustomEvent) {
     const that = this
 
-    authStore.ensureLogin().then(function (ok) {
+    if (!that.data.form) return
+    const requiresLogin = !!that.data.form.require_login
+    const ready = requiresLogin ? authStore.ensureLogin() : Promise.resolve(true)
+    ready.then(function (ok) {
       if (!ok) return
       const post = { ...e.detail.value }
+      if (that.data.form.captcha_required) {
+        if (!that.data.captchaChallenge || !post.captcha) {
+          douMsg(that.data.lang.captcha_wrong || '请输入验证码')
+          return
+        }
+        post.captcha_challenge = that.data.captchaChallenge
+      }
       that.data.form?.elements_list.forEach(function (elements: any) {
         if (elements.type == 'select' || elements.type == 'radio') {
           post[elements.slug] = that.data.post_data[elements.slug]
@@ -75,17 +117,18 @@ Page({
           post: JSON.stringify(post),
         })
         .then(function (data) {
-          if (data.back_url) {
-            setTimeout(function () {
-              wx.navigateTo({ url: data.back_url })
-            }, 2000)
-          } else {
-            douMsg(that.data.lang.consultation_insert_success)
-            that.setData({ success: true })
-          }
+          const redirectUrl = typeof data.redirect_url === 'string' ? data.redirect_url.trim() : ''
+          // API 默认落点是网页成功页，小程序只跳转自身页面。
+          const target = /^\/?pages(?:\/[\w-]+)+(?:\?|$)/.test(redirectUrl)
+            ? '/' + redirectUrl.replace(/^\//, '')
+            : ''
+          that.setData({ success: true })
+          const pageUrl = isTabBarPath(target) ? '/' + normalizePagePath(target) : target
+          douMsg(data.message || that.data.lang.consultation_insert_success, pageUrl)
         })
         .catch(function (err) {
           douMsg(err.message || 'request_failed')
+          if (that.data.form.captcha_required) that.refreshCaptcha()
         })
     })
   },

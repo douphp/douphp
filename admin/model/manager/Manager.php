@@ -16,7 +16,6 @@ namespace Dou\Admin\Model\Manager;
 
 use Dou\Core\Facade\DB;
 use Dou\Core\Orm\Model;
-use Dou\Core\Service\Admin\AdminLogAction;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -95,18 +94,6 @@ class Manager extends Model
 
     /**
      * @param int $adminId
-     * @param string $passwordHash
-     * @return bool
-     */
-    public static function updatePasswordHash($adminId, $passwordHash)
-    {
-        return static::where('id', intval($adminId))->update(array(
-            'password' => $passwordHash,
-        ));
-    }
-
-    /**
-     * @param int $adminId
      * @param int $failCount
      * @param int $lockTime
      * @return bool
@@ -158,20 +145,6 @@ class Manager extends Model
 
     /**
      * @param int $adminId
-     * @param string $tokenHash
-     * @param int $tokenExpire
-     * @return bool
-     */
-    public static function updateRememberToken($adminId, $tokenHash, $tokenExpire)
-    {
-        return static::where('id', intval($adminId))->update(array(
-            'token' => $tokenHash,
-            'token_expires_at' => $tokenExpire > 0 ? date('Y-m-d H:i:s', (int) $tokenExpire) : null,
-        ));
-    }
-
-    /**
-     * @param int $adminId
      * @param string $resetTokenHash
      * @param int $resetTokenExpire
      * @return bool
@@ -180,7 +153,7 @@ class Manager extends Model
     {
         return static::where('id', intval($adminId))->update(array(
             'reset_token' => $resetTokenHash,
-            // 与 updateRememberToken 一致：必须转成 DATETIME 字符串，
+            // 到期时间必须转成 DATETIME 字符串，
             // 直接写 unix 时间戳会被 MySQL 按 YYYYMMDDHHMMSS 解析而落成零日期或报错
             'reset_token_expires_at' => $resetTokenExpire > 0 ? date('Y-m-d H:i:s', (int) $resetTokenExpire) : null,
         ));
@@ -197,20 +170,10 @@ class Manager extends Model
             'password' => $passwordHash,
             'reset_token' => '',
             'reset_token_expires_at' => null,
+            'token' => '',
+            'token_expires_at' => null,
+            'login_fail_count' => 0,
+            'login_locked_at' => null,
         ));
-    }
-
-    /**
-     * @param string $ip
-     * @param int $since
-     * @return int
-     */
-    public static function countLoginFailuresByIp($ip, $since)
-    {
-        return (int) DB::table('admin_log')
-            ->where('ip', $ip)
-            ->where('action', AdminLogAction::LOGIN_FAIL)
-            ->where('created_at', '>=', date('Y-m-d H:i:s', (int) $since))
-            ->count();
     }
 }

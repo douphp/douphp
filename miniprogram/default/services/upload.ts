@@ -5,7 +5,7 @@
  * wx.uploadFile 返回字符串，需手动解析信封。
  */
 
-import { http, ApiError } from './http.js'
+import { http, ApiError, currentAuthSession, runErrorInterceptors, staleSessionError } from './http.js'
 import { route } from '../utils/route.js'
 import { authStore } from '../stores/auth.js'
 import { douMsg } from '../utils/ui.js'
@@ -145,6 +145,8 @@ export function uploadFile<T = any>(
   formData?: Record<string, any>,
   timeout?: number
 ): Promise<T> {
+  const session = currentAuthSession()
+  const header = { Authorization: 'Bearer ' + (wx.getStorageSync('api_token') || '') }
   return new Promise(function (resolve, reject) {
     wx.uploadFile({
       url,
@@ -153,10 +155,14 @@ export function uploadFile<T = any>(
       formData: formData || {},
       timeout,
       header: {
-        Authorization: 'Bearer ' + (wx.getStorageSync('api_token') || ''),
+        Authorization: header.Authorization,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       success(res) {
+        if (session !== currentAuthSession()) {
+          reject(staleSessionError())
+          return
+        }
         const status = (res && res.statusCode) || 0
         let raw: any = {}
         try {
@@ -166,16 +172,16 @@ export function uploadFile<T = any>(
         }
         const code = raw && typeof raw.code === 'string' ? raw.code : ''
         if (status < 200 || status >= 300 || code !== 'OK') {
-          reject(
-            new ApiError({
+          const error = new ApiError({
               code: code || 'HTTP_' + status,
               message: (raw && raw.message) || '请求失败',
               statusCode: status,
               errors: raw && raw.errors ? raw.errors : {},
               data: raw && raw.data ? raw.data : {},
               request_id: raw && raw.request_id ? raw.request_id : '',
-            })
-          )
+          })
+          runErrorInterceptors(error, { url, method: 'POST', header })
+          reject(error)
           return
         }
         resolve((raw.data && typeof raw.data === 'object' ? raw.data : {}) as T)

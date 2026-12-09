@@ -44,15 +44,13 @@ class SiteMail
             return false;
         }
 
-        $siteUrl = rtrim(ROOT_URL, '/');
+        $url = htmlspecialchars($resetUrlBodySegment, ENT_QUOTES, 'UTF-8');
         $username = isset($user['username']) ? $user['username'] : '';
-
-        $body = $username . (isset($lang['login_password_reset_body_0']) ? $lang['login_password_reset_body_0'] : '');
-        $body .= $resetUrlBodySegment . (isset($lang['login_password_reset_body_1']) ? $lang['login_password_reset_body_1'] : '');
-        $body .= Config::get('site.site_name', '') . '. ' . $siteUrl;
-
+        $intro = isset($lang['login_password_reset_body_0']) ? $lang['login_password_reset_body_0'] : '';
+        $expiry = isset($lang['login_password_reset_body_1']) ? $lang['login_password_reset_body_1'] : '';
         $subject = isset($lang['login_password_reset']) ? $lang['login_password_reset'] : '';
-        $altBody = isset($lang['mail_altbody']) ? $lang['mail_altbody'] : '';
+        $body = htmlspecialchars($username, ENT_QUOTES, 'UTF-8') . $intro . '<a href="' . $url . '">' . $url . '</a>' . $expiry;
+        $altBody = $username . ' ' . strip_tags($intro) . "\n\n" . $resetUrlBodySegment . "\n\n" . strip_tags($expiry);
 
         return (bool) self::deliver($toEmail, $subject, $body, $altBody);
     }

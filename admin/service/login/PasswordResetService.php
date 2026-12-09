@@ -15,11 +15,16 @@
 namespace Dou\Admin\Service\Login;
 
 use Dou\Admin\Model\Manager\Manager;
+use Dou\Admin\Service\Auth\AuthService;
+use Dou\Core\Facade\DB;
+use Dou\Core\Foundation\Configuration\Config;
+use Dou\Core\Infra\Security\Captcha;
+use Dou\Core\Infra\Security\ThrottleStore;
+use Dou\Core\Service\Admin\AdminLogAction;
 use Dou\Admin\Service\Mail\SiteMail;
 use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Infra\Log\Log;
 use Dou\Core\Service\BaseService;
-use Dou\Core\Support\Check;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -33,10 +38,6 @@ if (!defined('IN_DOUCO')) {
  */
 class PasswordResetService extends BaseService
 {
-    public function __construct()
-    {
-    }
-
     /**
      * 密码重置 POST。
      *
@@ -58,10 +59,10 @@ class PasswordResetService extends BaseService
             );
         }
 
-        $email = $this->passwordResetRequest($data);
+        $this->passwordResetRequest($data);
 
         return array(
-            'message' => lang('login_password_mail_success') . $email,
+            'message' => lang('login_password_mail_success'),
             'back_url' => route('admin.login'),
             'out' => 'out',
             'timeout' => '30',
@@ -77,7 +78,7 @@ class PasswordResetService extends BaseService
      */
     public function buildPasswordResetData($adminId, $code)
     {
-        if ($adminId && $code) {
+        if ($adminId || $code) {
             if (!$this->validatePasswordResetToken($adminId, $code)) {
                 return null;
             }
@@ -95,125 +96,135 @@ class PasswordResetService extends BaseService
     }
 
     /**
-     * 重置 token 校验（供 Controller 与 Service 复用）。
+     * 校验重置链接。
      *
-     * @param mixed $admin_id
-     * @param mixed $code
-     * @param int $timeout
+     * @param int $adminId 管理员 ID
+     * @param string $code 邮件令牌
      * @return bool
      */
-    public function validatePasswordResetToken($admin_id, $code, $timeout = 86400)
+    public function validatePasswordResetToken($adminId, $code)
     {
-        $userModel = Manager::find($admin_id);
-        $user = $userModel ? $userModel->getAttributes() : null;
-        if (!$user) {
-            return false;
-        }
-
-        $resetExpiresAt = $user['reset_token_expires_at'] ? strtotime((string) $user['reset_token_expires_at']) : false;
-        if ($user['reset_token'] && $resetExpiresAt !== false && $resetExpiresAt > time() && hash_equals($user['reset_token'], hash('sha256', $code))) {
-            return true;
-        }
-
-        return false;
+        $user = DB::table('admin')->where('id', (int) $adminId)->find();
+        return $user && $this->matchesResetToken($user, $code);
     }
 
-    // ---------------------------------------------------------------------
-    // 内部步骤
-    // ---------------------------------------------------------------------
+    /**
+     * 对照管理员记录校验令牌散列和有效期。
+     *
+     * @param array $user 管理员记录
+     * @param string $code 邮件令牌
+     * @return bool
+     */
+    private function matchesResetToken(array $user, $code)
+    {
+        return preg_match('/\A[a-f0-9]{64}\z/', $code) === 1 && $user['reset_token'] !== ''
+            && $user['reset_token_expires_at'] && strtotime($user['reset_token_expires_at']) > time()
+            && hash_equals($user['reset_token'], hash('sha256', $code));
+    }
 
     /**
-     * 发起重置：校验账号 + 发邮件。
+     * 限频后发送重置邮件，发信失败时保留原链接。
      *
-     * @param array $data
-     * @return string 已发出邮件的邮箱地址
-     * @throws DomainException 校验 / 邮件发送失败时抛出
+     * @param array $data 表单数据
+     * @return void
      */
     private function passwordResetRequest(array $data)
     {
-        $username = '';
-        $email = '';
-        $resetUrl = route('admin.login.password_reset');
-        $resetUrlFull = ROOT_URL . ADMIN_DIR . '/' . $resetUrl;
-
-        if (!isset($data['username']) || !Check::adminAccount(trim((string) $data['username']))) {
-            throw new DomainException(lang('login_password_reset_fail'), $resetUrlFull, '', '', array(), 'out');
+        $store = new ThrottleStore(Config::get('security.throttle.store'));
+        if (!$store->attempt('admin-reset-ip:' . request()->ip(), 10, 900)) {
+            return;
         }
         $username = trim((string) $data['username']);
-
-        if (!isset($data['email']) || !Check::email(trim((string) $data['email']))) {
-            throw new DomainException(lang('login_password_reset_fail'), $resetUrlFull, '', '', array(), 'out');
-        }
         $email = trim((string) $data['email']);
-
         $user = Manager::findByUsernameAndEmail($username, $email);
-        if (!$user) {
-            Log::warning('Admin password reset user mismatch', array(
-                'channel' => 'auth',
-                'username' => $username,
-                'email' => $email,
-            ));
-            throw new DomainException(lang('login_password_reset_wrong'), $resetUrlFull, '', '', array(), 'out');
+        if (!$user || $store->claim('admin-reset-account:' . $user['id'], time() + 60) !== true) {
+            return;
         }
 
-        if (function_exists('random_bytes')) {
-            $raw = random_bytes(32);
-        } else {
-            $raw = openssl_random_pseudo_bytes(32);
-        }
-        $resetToken = bin2hex($raw);
-
-        Manager::updatePasswordResetToken($user['id'], hash('sha256', $resetToken), time() + 86400);
-
-        $resetUrlBodySegment = ROOT_URL . ADMIN_DIR . '/' . route('admin.login.password_reset', array(), array(
-            'query' => array(
-                'uid' => $user['id'],
-                'code' => $resetToken,
-            ),
-        ));
-
-        if (SiteMail::sendAdminPasswordResetMail($user['email'], lang_all(), $user->getAttributes(), $resetUrlBodySegment)) {
-            return (string) $user['email'];
+        $base = $this->recoveryBaseUrl();
+        if ($base === '') {
+            Log::warning('Admin password reset site URL invalid', array('channel' => 'auth'));
+            return;
         }
 
-        Log::error('Admin password reset mail send failed', array(
-            'channel' => 'auth',
-            'admin_id' => (int) $user['id'],
-            'email' => $user['email'],
-        ));
-        throw new DomainException(lang('mail_send_fail'), $resetUrlFull, '30', '', array(), 'out');
+        try {
+            DB::transaction(function () use ($base, $user) {
+                $current = DB::table('admin')->where('id', $user['id'])->lock()->find();
+                if (!$current || $current['email'] !== $user['email'] || $current['username'] !== $user['username']
+                    || $current['password'] !== $user['password']) {
+                    return;
+                }
+
+                $code = bin2hex(Captcha::verificationRandomBytes(32));
+                if (!Manager::updatePasswordResetToken($current['id'], hash('sha256', $code), time() + 1800)) {
+                    throw new \RuntimeException('reset_token_write_failed');
+                }
+
+                $url = route('admin.login.password_reset', array(), array(
+                    'backend_base' => $base,
+                    'query' => array('uid' => $current['id'], 'code' => $code),
+                ));
+                if (!SiteMail::sendAdminPasswordResetMail($current['email'], lang_all(), $current, $url)) {
+                    throw new \RuntimeException('reset_mail_failed');
+                }
+            });
+        } catch (\Exception $e) {
+            Log::warning('Admin password reset request failed', array('channel' => 'auth', 'admin_id' => (int) $user['id']));
+        }
     }
 
     /**
-     * 完成重置：校验 token + 写入新密码。
+     * 从持久站点地址生成邮件使用的后台基址。
      *
-     * @param array $data
+     * @return string 合法基址，配置错误时为空
+     */
+    private function recoveryBaseUrl()
+    {
+        $domain = trim((string) Config::get('site.domain', ''));
+        $parts = parse_url($domain);
+        if (!$parts || empty($parts['scheme']) || empty($parts['host'])
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])
+            || preg_match('/[\x00-\x20\x7f]/', $domain) || strpos($domain, '\\') !== false) {
+            return '';
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $loopback = in_array(strtolower($parts['host']), array('localhost', '127.0.0.1', '[::1]'), true);
+        if (!in_array($scheme, array('http', 'https'), true)) {
+            return '';
+        }
+        if (!$loopback && $scheme === 'http') {
+            $domain = 'https' . substr($domain, 4);
+        }
+        return rtrim($domain, '/') . '/' . ADMIN_DIR . '/';
+    }
+
+    /**
+     * 消费重置令牌、解除锁定并记录结果。
+     *
+     * @param array $data 表单数据
      * @return void
      */
     private function passwordResetComplete(array $data)
     {
-        $admin_id = isset($data['admin_id']) && Check::number($data['admin_id']) ? $data['admin_id'] : '';
-        $code = isset($data['code']) && preg_match('/^[a-zA-Z0-9]+$/', $data['code']) ? $data['code'] : '';
-        $pwd = isset($data['password']) ? (string) $data['password'] : '';
-        $pwdConfirm = isset($data['password_confirm']) ? (string) $data['password_confirm'] : '';
-
-        if (!Check::password($pwd)) {
+        if (!AuthService::validNewPassword($data['password'])) {
             throw new DomainException(lang('manager_password_cue'), '', '', '', array(), 'out');
         }
-        if ($pwdConfirm !== $pwd) {
-            throw new DomainException(lang('manager_password_confirm_cue'), '', '', '', array(), 'out');
+        $passwordHash = password_hash($data['password'], PASSWORD_BCRYPT);
+        $completed = DB::transaction(function () use ($data, $passwordHash) {
+            $user = DB::table('admin')->where('id', (int) $data['admin_id'])->lock()->find();
+            if (!$user || !$this->matchesResetToken($user, $data['code'])) {
+                return false;
+            }
+            if (!Manager::completePasswordReset($user['id'], $passwordHash)
+                || !audit()->writeAdminLog((int) $user['id'], AdminLogAction::PASSWORD_RESET, 1, '', 'login', null, $user['username'])) {
+                throw new \RuntimeException('admin_password_reset_write_failed');
+            }
+            return true;
+        });
+
+        if (!$completed) {
+            throw new DomainException(lang('login_password_reset_fail'), route('admin.login'), '15', '', array(), 'out');
         }
-
-        if ($this->validatePasswordResetToken($admin_id, $code)) {
-            Manager::completePasswordReset($admin_id, password_hash($pwd, PASSWORD_BCRYPT));
-
-            return;
-        }
-
-        Log::warning('Admin password reset token invalid', array(
-            'channel' => 'auth',
-            'admin_id' => (int) $admin_id,
-        ));
-        throw new DomainException(lang('login_password_reset_fail'), route('admin.login'), '15', '', array(), 'out');
     }
 }

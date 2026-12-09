@@ -17,7 +17,6 @@ namespace Dou\Front\Init;
 use Dou\Core\Bootstrap\SiteBootstrap;
 use Dou\Core\Bootstrap\SystemBootstrap;
 use Dou\Core\Facade\DB;
-use Dou\Core\Facade\Portal;
 use Dou\Core\Foundation\Auth\GuestGuard;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Container\Container;
@@ -80,7 +79,6 @@ class Init
         $this->setupViewEngine();
         $this->loadLanguageAndModules();
         $this->assignCommonViewVars();
-        $this->checkSiteClosed();
 
         ob_start();
 
@@ -349,12 +347,13 @@ class Init
 
             // data 已是系统核心模块：整张 dict 无条件注入 $data；
             // 同步以旧变量名 fragment 注入（补 mark 键），兼容存量主题 {$fragment.xxx} 标签。
-            $dataResult = data()->get();
+            $dataService = data();
+            $dataResult = $dataService->get();
             $engine->assign('data', $dataResult);
             $engine->assign('fragment', self::withLegacyFragmentMark($dataResult));
 
             // 兼容存量主题 {$box_list.xxx} 标签：由 data 分组行（box 已并入 index 组）组装旧 box 结构。
-            $engine->assign('box_list', self::legacyBoxList());
+            $engine->assign('box_list', $dataService->legacyBoxList());
 
             // 表单定义（slug 索引，表单 meta 与字段平铺同层）：模板直接 {$form.quote.contact.name}。
             // 受 features.form 门控，未装模块时注入空数组，保证 {$form.xxx} 始终可枚举。
@@ -487,46 +486,6 @@ class Init
         unset($row);
 
         return $data;
-    }
-
-    /**
-     * 兼容旧 box 模板标签：组装 $box_list 全量集合（数字 + slug 双 key）。
-     *
-     * box 模块已退役：数据升级时并入 data 的 index 分组（与 fragment 同组，不再单独占组名）。
-     * 旧标签按分类标识取值，而 Portal::boxList() 由父行自身的分组/关联项推导子行，与组名无关，
-     * 故此处取本主题全部 is_class=1 分组行作为 slug 列表——同时覆盖历史已按 box 分组入库的站点
-     * 与仅经旧 transform 手工导入的站点。
-     *
-     * @return array
-     */
-    private static function legacyBoxList()
-    {
-        $theme = (string) Config::get('site.site_theme', '');
-
-        $parents = DB::table('data')
-            ->where('theme', $theme)
-            ->where('is_class', 1)
-            ->order('sort ASC, id ASC')
-            ->select();
-        if (!is_array($parents)) {
-            $parents = array();
-        }
-
-        $list = array();
-        foreach ($parents as $parent) {
-            if (!is_array($parent)) {
-                continue;
-            }
-            $slug = isset($parent['code']) ? (string) $parent['code'] : '';
-            if ($slug === '') {
-                continue;
-            }
-            $rows = Portal::boxList($slug);
-            $list[] = $rows;
-            $list[$slug] = $rows;
-        }
-
-        return $list;
     }
 
     // -----------------------------------------------------------------------

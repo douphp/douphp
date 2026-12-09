@@ -117,6 +117,9 @@ class BackupService extends BaseService
      * 仅当库内核支持向量、且表已建立 VECTOR 列时才视为向量表；不支持向量的环境里
      * 配置中的这些表只是普通表，备份页不应再提示「可存储向量的表」相关操作。
      *
+     * AliSQL 的向量列在元数据中以「版本注释 + varbinary 兜底」呈现，DATA_TYPE 会回落为
+     * varbinary，真实类型要从 COLUMN_TYPE 的 vector(N) 中识别（与 SchemaSync 判定一致）。
+     *
      * @param array $names 待检查的完整表名
      * @return array 表名 => true
      */
@@ -129,12 +132,16 @@ class BackupService extends BaseService
         foreach ($names as $name) {
             $quoted[] = "'" . DB::escapeString($name) . "'";
         }
-        $result = DB::query('SELECT DISTINCT TABLE_NAME AS table_name FROM INFORMATION_SCHEMA.COLUMNS'
+        $result = DB::query('SELECT DISTINCT TABLE_NAME AS table_name, DATA_TYPE AS data_type, COLUMN_TYPE AS column_type'
+            . ' FROM INFORMATION_SCHEMA.COLUMNS'
             . ' WHERE TABLE_SCHEMA = DATABASE() AND BINARY TABLE_SCHEMA = BINARY DATABASE()'
-            . " AND LOWER(DATA_TYPE) = 'vector' AND TABLE_NAME IN (" . implode(',', $quoted) . ')');
+            . ' AND TABLE_NAME IN (' . implode(',', $quoted) . ')');
         $tables = array();
         while ($row = DB::fetchArray($result)) {
-            $tables[$row['table_name']] = true;
+            if (strtolower((string) $row['data_type']) === 'vector'
+                || preg_match('/\bvector\s*\(\s*\d+\s*\)/i', (string) $row['column_type'])) {
+                $tables[$row['table_name']] = true;
+            }
         }
 
         return $tables;

@@ -103,11 +103,19 @@ class DatabaseInstallService
      */
     public function connectAndCreateDatabase($dbhost, $dbuser, $dbpass, $dbname)
     {
-        // PHP 8.1+ mysqli 默认 throw exception；安装阶段要求把错误以友好提示形式回显
-        if (version_compare(PHP_VERSION, '8.1', '>=')) {
-            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-        } else {
-            mysqli_report(MYSQLI_REPORT_OFF);
+        // 部分环境未启用 mysqli 扩展，后续 mysqli_* 调用会直接触发 Fatal error，先给出可读提示
+        if (!extension_loaded('mysqli') && !function_exists('mysqli_connect')) {
+            return $this->lang['cue_mysqli_missing'];
+        }
+
+        // PHP 8.1+ mysqli 默认 throw exception；安装阶段要求把错误以友好提示形式回显。
+        // 少数环境禁用了 mysqli_report（disable_functions），需先判断可用性再调用
+        if (function_exists('mysqli_report')) {
+            if (version_compare(PHP_VERSION, '8.1', '>=')) {
+                mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+            } else {
+                mysqli_report(MYSQLI_REPORT_OFF);
+            }
         }
 
         try {

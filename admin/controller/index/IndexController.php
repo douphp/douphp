@@ -66,6 +66,14 @@ class IndexController extends BaseController
      */
     public function index()
     {
+        $admin = auth('admin')->user();
+        if ($admin['action_list'] !== 'ALL') {
+            return $this->view('index_restricted.htm', array(
+                'sys_info' => $this->indexService->buildServerInfo(),
+                'log_list' => $this->indexService->getRecentAdminLogs(AdminLogAction::LOGIN_SUCCESS),
+            ));
+        }
+
         // 还原点自动清理：距最后一次创建 / 清理超过保留窗口才实际执行，未到期只读一次水位文件
         try {
             $cleanup = new SnapshotCleanupService(ROOT_PATH);
@@ -97,10 +105,27 @@ class IndexController extends BaseController
             'rec' => 'default',
             'sys_info' => $this->indexService->buildSysInfo(),
             'page_list' => Page::pageNolevel(),
-            'log_list' => $this->indexService->getRecentAdminLogs(),
+            'log_list' => $this->indexService->getRecentAdminLogs(AdminLogAction::LOGIN_SUCCESS),
             'backup' => $this->indexService->buildBackupAssign(),
             'quick_start' => $this->indexService->buildQuickStartItems(),
         ]);
+    }
+
+    /**
+     * 异步刷新后台首页显示的云服务连通状态。
+     *
+     * @return \Dou\Core\Web\Http\JsonResponse 云服务连通状态
+     */
+    public function cloudHealth()
+    {
+        // 探测期间允许同一管理员继续发起其他后台请求。
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        $response = ApiResponse::success($this->indexService->cloudConnectState(true));
+        $response->setHeader('Cache-Control', 'no-store');
+        return $response;
     }
 
     /**

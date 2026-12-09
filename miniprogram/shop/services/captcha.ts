@@ -1,8 +1,7 @@
 /**
  * 验证码下发 —— 对齐 PC theme/default/js/captcha.js 的 sendCaptcha。
  *
- * 小程序无 session：服务端返回 { verification: {account, ontime, code} }，
- * 由客户端 storage 缓存，提交表单时随 ver_account/ver_ontime/ver_code 回传。
+ * 小程序保存服务端下发的 verification，提交时原样回传签名凭据。
  */
 
 import { ApiError, http } from './http.js'

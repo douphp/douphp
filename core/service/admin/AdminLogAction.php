@@ -41,6 +41,9 @@ class AdminLogAction
     /** 管理员登录失败（任意失败原因，细分见 AdminLogDetail） */
     const LOGIN_FAIL = '[LOGIN_FAIL]';
 
+    /** 管理员密码找回成功 */
+    const PASSWORD_RESET = '[PASSWORD_RESET]';
+
     /** 新增 / 添加（manager_create / nav_create / product_create 等统一收敛） */
     const CREATE = '[CREATE]';
 
@@ -102,6 +105,7 @@ class AdminLogAction
         return array(
             self::LOGIN_SUCCESS,
             self::LOGIN_FAIL,
+            self::PASSWORD_RESET,
             self::CREATE,
             self::UPDATE,
             self::DELETE,

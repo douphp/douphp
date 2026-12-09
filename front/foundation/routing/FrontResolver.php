@@ -72,7 +72,7 @@ class FrontResolver
     /**
      * 前台全局默认中间件栈（别名有序）。
      *
-     * 会员认证仅在 features.user 开启时入栈；类缺失时由 MiddlewareRegistry 兜底跳过。
+     * 会员认证仅在 features.user 开启时入栈。
      *
      * @return string[]
      */

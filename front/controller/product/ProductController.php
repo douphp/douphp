@@ -18,7 +18,6 @@ use Dou\Core\Facade\RouteId;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Foundation\Extension\Module;
-use Dou\Core\Service\Coupon\CouponService as CouponCore;
 use Dou\Core\Support\Util;
 use Dou\Core\Web\Http\Request;
 use Dou\Core\Web\Http\Response;
@@ -220,7 +219,7 @@ class ProductController extends BaseController
             'coupon_list' => $coupon ? $coupon->getCouponList((int) auth('front')->id(), array(
                 'module' => 'product',
                 'item_id' => (int) $product['id'],
-                'category_ids' => CouponCore::categoryPath(isset($product['category_id']) ? (int) $product['category_id'] : 0),
+                'category_ids' => Product::categoryPath(isset($product['category_id']) ? (int) $product['category_id'] : 0),
             )) : array(),
             'product_category' => ProductCategory::tree($catId),
             'product' => $product,

@@ -91,16 +91,6 @@ class AdminLoginFlow extends BaseService
             throw new DomainException(lang('login_input_wrong'), $loginUrl, '', '', array(), 'out');
         }
 
-        if ($this->auth->ipRateLimited($clientIp)) {
-            Log::warning('Admin login ip rate limited', array(
-                'channel' => 'auth',
-                'ip' => $clientIp,
-                'username' => $username,
-            ));
-            $this->writeLoginFailAudit(0, AdminLogDetail::IP_RATE_LIMITED);
-            throw new DomainException(lang('login_input_wrong'), $loginUrl, '', '', array(), 'out');
-        }
-
         $credentials = array(
             'username' => $username,
             'password' => isset($data['password']) ? (string) $data['password'] : '',

@@ -58,6 +58,7 @@ class LoginController extends BaseController
         return $this->view('login.htm', [
             'root_url' => ROOT_URL,
             'rec' => 'default',
+            'token' => csrf()->ensure('static_admin'),
             'page_title' => lang('login'),
         ]);
     }
@@ -98,7 +99,7 @@ class LoginController extends BaseController
     {
         $adminId = $request->integer('uid', 0);
         $codeInput = (string) $request->input('code', '');
-        $code = preg_match('/^[a-zA-Z0-9]+$/', $codeInput) ? $codeInput : '';
+        $code = preg_match('/\A[a-f0-9]{64}\z/', $codeInput) ? $codeInput : '';
         $data = $this->passwordReset->buildPasswordResetData($adminId, $code);
 
         if ($data === null) {
@@ -127,7 +128,9 @@ class LoginController extends BaseController
         try {
             $data = $formRequest->validated();
         } catch (DomainException $e) {
-            return $this->handlePasswordResetValidationFailure();
+            return request()->post('action') === 'reset'
+                ? $this->handlePasswordResetValidationFailure()
+                : message()->respond(lang('login_password_mail_success'), route('admin.login'), 'out');
         }
 
         $result = $this->passwordReset->passwordResetPost($data);

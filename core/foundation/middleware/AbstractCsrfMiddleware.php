@@ -98,10 +98,8 @@ abstract class AbstractCsrfMiddleware implements MiddlewareInterface
         $id = (string) $this->tokenIdFor($module, $action, $sub, $candidates);
         $token = (string) $request->csrfToken();
 
-        // AJAX 走 check()：仅校验存在不消费一次性令牌（dou.js dual-POST 预检阶段，紧接的
-        // 原生 submit 仍需用同一令牌）。非 AJAX 走 verify()：校验+消费（防重放）。
-        // 静态令牌（static_ 前缀）verify() 本就不删除，对它来说 check() 与 verify() 等价。
-        $ok = $request->isAjax()
+        $deferred = $this->consumeAfterSuccess() && csrf()->isOneTime($id);
+        $ok = $deferred || $request->isAjax()
             ? csrf()->check($token, $id)
             : csrf()->verify($token, $id);
 
@@ -112,7 +110,50 @@ abstract class AbstractCsrfMiddleware implements MiddlewareInterface
             return null;
         }
 
-        return $next();
+        if (!$deferred) {
+            return $next();
+        }
+
+        try {
+            $response = $next();
+        } catch (\Dou\Core\Web\Http\HttpResponseException $e) {
+            $this->consumeSuccessfulResponse($e->getResponse(), $token, $id);
+            throw $e;
+        }
+        $this->consumeSuccessfulResponse($response, $token, $id);
+        return $response;
+    }
+
+    /**
+     * 是否在提交成功后消费一次性令牌。
+     *
+     * @return bool 是否延后消费
+     */
+    protected function consumeAfterSuccess()
+    {
+        return false;
+    }
+
+    /**
+     * 仅在操作成功时消费本次表单令牌。
+     *
+     * @param mixed $response 下游响应
+     * @param string $token 表单令牌
+     * @param string $id 表单标记
+     * @return void
+     */
+    private function consumeSuccessfulResponse($response, $token, $id)
+    {
+        if ($response instanceof \Dou\Core\Web\Http\Response && $response->getStatusCode() >= 400) {
+            return;
+        }
+        if ($response instanceof \Dou\Core\Web\Http\JsonResponse) {
+            $payload = json_decode($response->getContent(), true);
+            if (is_array($payload) && isset($payload['code']) && $payload['code'] !== 'OK') {
+                return;
+            }
+        }
+        csrf()->verify($token, $id);
     }
 
     /**

@@ -62,15 +62,18 @@ class Mail {
      *                                键为整数序号、值为 "level=N 消息" 字符串。
      * @param int $timeout SMTP socket 超时（秒），默认 30；须小于 PHP 的 max_execution_time，
      *                     否则请求会被 PHP 强制中断，前端只能拿到失败而邮件可能已投递。
-     * @return array{success: bool, error: string} success 表示是否发送成功；error 为失败时的错误信息（成功时为空串）。
+     * @return array 发送结果，失败时可能附带配置错误标记或 SMTP 状态码。
      */
     public static function sendMailResult($mailto, $subject = '', $body = '', $altBody = '', &$debugTraces = null, $timeout = 30) {
         if (Config::get('site.mail_service', false)) {
+            if (!Config::get('site.mail_host') || !Config::get('site.mail_username')) {
+                return array('success' => false, 'error' => 'SMTP configuration incomplete', 'configuration_error' => true);
+            }
             $mailFactory = new self();
             $mail = $mailFactory->createMailer();
 
             if (!$mail) {
-                return array('success' => false, 'error' => 'Mailer init failed');
+                return array('success' => false, 'error' => 'Mailer init failed', 'configuration_error' => true);
             }
 
             // 若调用方传入 debugTraces 引用，开启 SMTP 调试采集
@@ -94,10 +97,10 @@ class Mail {
             // 同样握手失败。这里提前拦下这类自相矛盾的配置，避免 PHPMailer 把「服务端
             // 断连」一路误报成「认证失败」，让人无从排查。
             if ($mailPort === 465 && !$mailSsl) {
-                return array('success' => false, 'error' => '端口 465 为隐式 SSL 端口，请勾选「使用SSL安全协议」后重试');
+                return array('success' => false, 'error' => '端口 465 为隐式 SSL 端口，请勾选「使用SSL安全协议」后重试', 'configuration_error' => true);
             }
             if ($mailPort === 587 && $mailSsl) {
-                return array('success' => false, 'error' => '端口 587 使用 STARTTLS 加密，请取消勾选「使用SSL安全协议」后重试');
+                return array('success' => false, 'error' => '端口 587 使用 STARTTLS 加密，请取消勾选「使用SSL安全协议」后重试', 'configuration_error' => true);
             }
 
             $mail->Host = Config::get('site.mail_host', '');          // SMTP服务器
@@ -125,7 +128,9 @@ class Mail {
             if ($mail->send()) {
                 return array('success' => true, 'error' => '');
             }
-            return array('success' => false, 'error' => (string) $mail->ErrorInfo);
+            $smtp = $mail->getSMTPInstance()->getError();
+            $smtpCode = isset($smtp['smtp_code']) ? (int) $smtp['smtp_code'] : 0;
+            return array('success' => false, 'error' => (string) $mail->ErrorInfo, 'smtp_code' => $smtpCode);
         }
 
         // 主题 / 发件人名称按 RFC 2047 编码，避免中文等非 ASCII 文本在邮件头里乱码

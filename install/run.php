@@ -19,7 +19,6 @@ if (!defined('IN_DOUCO') || !defined('IS_INSTALL')) {
 // 并在 config/config.php 缺失时直接 fatal，与 install 作为「初次安装入口」的定位冲突）
 define('ROOT_PATH', str_replace('\\', '/', dirname(dirname(__FILE__))) . '/');
 define('INSTALL_PATH', ROOT_PATH . 'install/');
-define('I_PATH', 'install');
 // 站点运行时存储目录（install 不经过 core/bootstrap.php，需自行定义；日志按此定位）
 define('STORAGE_PATH', ROOT_PATH . 'storage/');
 define('HTTP', (
@@ -32,7 +31,22 @@ define('HTTP', (
 ) ? 'https://' : 'http://');
 define('IS_HTTPS', HTTP === 'https://');
 
-define('ROOT_URL', preg_replace('/' . I_PATH . '\//Ums', '', dirname(HTTP . $_SERVER['HTTP_HOST'] . $_SERVER['PHP_SELF']) . '/'));
+// 站点根 URL：只剥离本站 install/index.php 入口，不能按字符串匹配任意 install/ 段，
+// 否则上级目录名为 install 时会把父目录也剥掉。
+$installScript = isset($_SERVER['SCRIPT_NAME']) ? str_replace('\\', '/', $_SERVER['SCRIPT_NAME']) : '';
+if ($installScript === '' && isset($_SERVER['PHP_SELF'])) {
+    $installScript = str_replace('\\', '/', $_SERVER['PHP_SELF']);
+}
+$sitePath = '';
+if ($installScript !== '') {
+    $sitePath = preg_replace('#/install/index\.php$#', '', $installScript);
+    if ($sitePath === $installScript) {
+        // 入口地址非标准形态时按当前脚本目录回退
+        $sitePath = rtrim(str_replace('\\', '/', dirname($installScript)), '/');
+        $sitePath = $sitePath === '.' ? '' : $sitePath;
+    }
+}
+define('ROOT_URL', HTTP . $_SERVER['HTTP_HOST'] . $sitePath . '/');
 
 // core 自动加载器依赖 ADMIN_DIR/API_DIR 等常量（在 config/config.php 落盘后才有），
 // 因此安装阶段只注册一个最小的 Dou\Core\* 加载器即可。

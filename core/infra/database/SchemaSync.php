@@ -1433,8 +1433,10 @@ class SchemaSync
         if (isset($row['DATA_TYPE']) && strtolower((string) $row['DATA_TYPE']) === 'vector') {
             return true;
         }
-        // 兜底：调用方未取 DATA_TYPE 时按 COLUMN_TYPE 前缀判断（vector(1024)）
-        return isset($row['COLUMN_TYPE']) && stripos(ltrim((string) $row['COLUMN_TYPE']), 'vector(') === 0;
+        // 兜底：调用方未取 DATA_TYPE 时从 COLUMN_TYPE 中识别。
+        // AliSQL 的向量列在元数据中形如 `/*!99999 vector(1024) */ varbinary(4096)`，
+        // 真实类型藏在版本注释内，不能只看串首。
+        return isset($row['COLUMN_TYPE']) && preg_match('/\bvector\s*\(\s*\d+\s*\)/i', (string) $row['COLUMN_TYPE']) === 1;
     }
 
     /**

@@ -94,7 +94,7 @@ class MiniprogramCatalogQuery extends BaseService
                 'title' => isset($row['title']) ? $row['title'] : '',
                 'name' => isset($row['name']) ? $row['name'] : '',
                 'price' => $price > 0 ? Util::formatPrice($price) : $priceDiscuss,
-                'sale_price' => $price > 0 ? $this->pricingService->salePrice($module, $row['id'], $userId) : array(),
+                'sale_price' => $price > 0 ? $this->pricingService->salePrice($module, $row['id'], $userId, $row) : array(),
                 'click' => isset($row['click']) ? $row['click'] : 0,
                 'stock' => $stock,
                 'sales' => $sales,

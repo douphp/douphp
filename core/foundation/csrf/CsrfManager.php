@@ -48,7 +48,10 @@ class CsrfManager
     public function generate($id)
     {
         $value = Str::randomHex(16);
-        Session::set('token', $value, $id);
+        $stored = Session::get('token', null, $id);
+        $tokens = $stored === null ? array() : (array) $stored;
+        $tokens[] = $value;
+        Session::set('token', $this->isOneTime($id) ? array_slice($tokens, -8) : $value, $id);
 
         return $value;
     }
@@ -61,7 +64,8 @@ class CsrfManager
      */
     public function token($id = 'static_admin')
     {
-        return Session::get('token', null, $id);
+        $stored = Session::get('token', null, $id);
+        return is_array($stored) ? end($stored) : $stored;
     }
 
     /**
@@ -101,11 +105,19 @@ class CsrfManager
     public function verify($token, $id = 'static_admin')
     {
         $id = $id ? $id : 'static_admin';
-        if (Session::has('token', $id) && hash_equals((string) Session::get('token', null, $id), (string) $token)) {
-            if ($this->isOneTime($id)) {
-                Session::del('token', $id);
+        $tokens = (array) Session::get('token', null, $id);
+        foreach ($tokens as $key => $value) {
+            if (hash_equals((string) $value, (string) $token)) {
+                if ($this->isOneTime($id)) {
+                    unset($tokens[$key]);
+                    if ($tokens) {
+                        Session::set('token', $tokens, $id);
+                    } else {
+                        Session::del('token', $id);
+                    }
+                }
+                return true;
             }
-            return true;
         }
 
         return false;
@@ -129,8 +141,12 @@ class CsrfManager
     public function check($token, $id = 'static_admin')
     {
         $id = $id ? $id : 'static_admin';
-        return Session::has('token', $id)
-            && hash_equals((string) Session::get('token', null, $id), (string) $token);
+        foreach ((array) Session::get('token', null, $id) as $value) {
+            if (hash_equals((string) $value, (string) $token)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

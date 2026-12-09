@@ -280,9 +280,9 @@ class SnapshotController extends BaseController
             throw new DomainException(lang('snapshot_abandon_none'), route('admin.cloud.snapshot'));
         }
 
-        $restore->abandon($dirName);
-        $runLock = new RunLockService(ROOT_PATH);
-        $runLock->release('snapshot:' . $dirName);
+        if (!$restore->abandon($dirName)) {
+            return redirect(route('admin.cloud.snapshot'))->with('error', lang('snapshot_error_restore_busy'));
+        }
         audit()->writeAdminLog((int) auth('admin')->id(), AdminLogAction::RESTORE, 0, $dirName . '：' . lang('snapshot_abandon_done'), 'snapshot');
 
         return redirect(route('admin.cloud.snapshot'))->with('success', lang('snapshot_abandon_done'));

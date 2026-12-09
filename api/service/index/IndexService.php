@@ -47,8 +47,9 @@ class IndexService extends BaseService
     {
         $data = array();
 
-        $data['show_list'] = is_array(Show::showList('miniprogram'))
-            ? Show::showList('miniprogram')
+        $miniShowList = Show::showList('miniprogram');
+        $data['show_list'] = is_array($miniShowList)
+            ? $miniShowList
             : Show::showList('pc');
 
         $data['recommend_product'] = $this->miniprogramCatalog->listing('product', 'ALL', 8, 'sort DESC');

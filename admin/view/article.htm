@@ -152,13 +152,6 @@
         </div>
        </div>
        <div class="form-item">
-        <div class="form-label">{$lang.attach_download}</div>
-        <div class="input-block">
-         {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$article.attach_list_html}
-         <p class="cue">{$lang.attach_cue}</p>
-        </div>
-       </div>
-       <div class="form-item">
         <div class="form-label">{$lang.sort}</div>
         <div class="input-block"><input type="text" name="sort" value="{if $article.sort}{$article.sort}{else}50{/if}" size="5" class="input" /></div>
        </div>
@@ -170,6 +163,13 @@
          <script>
          {literal}laydate.render({ elem: '#created_at', type: 'datetime', format: 'yyyy-MM-dd HH:mm' });{/literal}
          </script>
+        </div>
+       </div>
+       <div class="form-item">
+        <div class="form-label">{$lang.attach_download}</div>
+        <div class="input-block">
+         {include file="inc/file_upload.tpl" variant="attachment" target="attachment" mode="multi" module=$cur item_id=$item_id draft_token=$draft_token list_html=$article.attach_list_html}
+         <p class="cue">{$lang.attach_cue}</p>
         </div>
        </div>
        <div class="form-item">

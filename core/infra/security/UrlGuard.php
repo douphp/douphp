@@ -42,6 +42,17 @@ class UrlGuard
      */
     public static function isPublicUrl($url)
     {
+        return self::resolvePublic($url) !== false;
+    }
+
+    /**
+     * 解析并绑定已校验的公网地址。
+     *
+     * @param string $url 请求地址
+     * @return array|false cURL 地址绑定，失败时返回 false
+     */
+    public static function resolvePublic($url)
+    {
         $parts = parse_url((string) $url);
         if (!is_array($parts) || !isset($parts['host']) || $parts['host'] === '') {
             return false;
@@ -56,6 +67,9 @@ class UrlGuard
             return false;
         }
 
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
         $host = trim($parts['host'], '[]');
         $addresses = self::resolveHost($host);
         if (empty($addresses)) {
@@ -68,7 +82,14 @@ class UrlGuard
             }
         }
 
-        return true;
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return array();
+        }
+
+        $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+        $address = reset($addresses);
+
+        return array($host . ':' . $port . ':' . (strpos($address, ':') === false ? $address : '[' . $address . ']'));
     }
 
     /**

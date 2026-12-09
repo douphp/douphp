@@ -21,8 +21,26 @@ if (!defined('IN_DOUCO')) {
 }
 
 /**
- * 后台基线安全响应头中间件（薄壳，行为见基类）。
+ * 后台基线安全响应头中间件，为密码找回页补充缓存与来源策略。
  */
 class SecurityHeadersMiddleware extends AbstractSecurityHeadersMiddleware
 {
+    /**
+     * 下发后台安全响应头。
+     *
+     * @param callable $next 下一个中间件
+     * @return mixed
+     */
+    public function handle($next)
+    {
+        return parent::handle(function () use ($next) {
+            $request = request();
+            if (!headers_sent() && $request->routeModule() === 'login'
+                && in_array($request->routeAction(), array('password_reset', 'password_reset_post'), true)) {
+                header('Cache-Control: no-store');
+                header('Referrer-Policy: no-referrer');
+            }
+            return $next();
+        });
+    }
 }

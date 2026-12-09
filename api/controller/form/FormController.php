@@ -21,6 +21,8 @@ use Dou\Core\Support\Check;
 use Dou\Core\Web\Http\ApiResponse;
 use Dou\Core\Web\Http\Request;
 use Dou\Core\Web\Http\Response;
+use Dou\Core\Infra\Security\Captcha;
+use Dou\Core\Service\User\VerificationTokenService;
 use Dou\Front\Service\Form\FormService;
 
 if (!defined('IN_DOUCO')) {
@@ -105,6 +107,24 @@ class FormController extends BaseController
     }
 
     /**
+     * 获取 API 表单的图形验证码挑战。
+     *
+     * @param Request $request 当前请求
+     * @return Response 验证码响应
+     */
+    public function captcha(Request $request)
+    {
+        $id = $request->integer('id', 0);
+        $result = $this->formService->getShowPageData($id);
+        if ($result === null || empty($result['form']['captcha_required'])) {
+            return ApiResponse::error(ApiCodes::NOT_FOUND, lang('page_wrong'), array(), 404);
+        }
+        $response = ApiResponse::success(app(Captcha::class)->formChallenge($id));
+        $response->setHeader('Cache-Control', 'no-store');
+        return $response;
+    }
+
+    /**
      * 表单提交（Ajax）
      *
      * 小程序把整张表单序列化成 JSON 放在 `post` 参数里，这里与常规 POST 字段合并后
@@ -127,6 +147,11 @@ class FormController extends BaseController
 
         $result = $this->formService->processSubmit((int) $rawFormId, $post, (string) $request->ip(), array(
             'user_id' => (int) auth('api')->id(),
+            'verify_captcha' => function ($answer) use ($rawFormId, $post) {
+                $token = isset($post['captcha_challenge']) && is_string($post['captcha_challenge'])
+                    ? $post['captcha_challenge'] : '';
+                return app(VerificationTokenService::class)->consumeFormCaptcha($token, (int) $rawFormId, $answer);
+            },
             'draft_token' => isset($post['draft_token']) ? (string) $post['draft_token'] : '',
             'source_url' => isset($post['source_url']) ? (string) $post['source_url'] : '',
         ));
@@ -212,7 +237,7 @@ class FormController extends BaseController
             return $defaults;
         }
 
-        $skipKeys = array('form_id' => 1, 'token' => 1, 'captcha' => 1, 'draft_token' => 1, 'source_url' => 1, 'post' => 1, 'post_data' => 1);
+        $skipKeys = array('form_id' => 1, 'token' => 1, 'captcha' => 1, 'captcha_challenge' => 1, 'draft_token' => 1, 'source_url' => 1, 'post' => 1, 'post_data' => 1);
         $count = 0;
 
         // 回显时同样剔除传输信封键，并对键数 / 字符串长度做上与提交一致的限制

@@ -17,9 +17,9 @@ namespace Dou\Core\Facade;
 use Dou\Core\Foundation\Auth\AuthManager;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Module\ModuleModelResolver;
+use Dou\Core\Service\Data\DataService;
 use Dou\Core\Service\Metadata\MetadataValues;
 use Dou\Core\Support\CategoryIds;
-use Dou\Core\Support\Slots;
 use Dou\Core\Support\Str;
 use Dou\Front\Model\Link\Link;
 use Dou\Front\Model\Page\Page;
@@ -211,9 +211,6 @@ class Portal
             return array();
         }
 
-        $parent = language()->langBox($parent, 'data', 'name');
-        $className = isset($parent['name']) ? $parent['name'] : '';
-
         $rows = DB::table('data')
             ->where('theme', $theme)
             ->where('data_group', isset($parent['data_group']) ? $parent['data_group'] : '')
@@ -222,52 +219,7 @@ class Portal
             ->order('sort ASC, id ASC')
             ->select();
 
-        if (!is_array($rows)) {
-            $rows = array();
-        }
-
-        // 分区文本多语言覆盖：整页 ids 一次性预热，避免循环内逐行查询
-        $slotsIds = array();
-        foreach ($rows as $slotsRow) {
-            if (is_array($slotsRow) && isset($slotsRow['id'])) {
-                $slotsIds[] = (int) $slotsRow['id'];
-            }
-        }
-        language()->warmup('data', $slotsIds, 'slots');
-
-        $boxList = array();
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $row = language()->langBox($row, 'data', 'name, text, link');
-
-            $text = isset($row['text']) ? (string) $row['text'] : '';
-            $textArray = $text === ''
-                ? array()
-                : explode("\n", str_replace(array("\r\n", "\r"), "\n", $text));
-
-            // 分区文本：与 data 读取链路保持同一套覆盖规则
-            $rawSlots = isset($row['slots']) ? $row['slots'] : '';
-            $slots = Slots::merge($rawSlots, language()->langValue($rawSlots, 'data', $row['id'], 'slots'));
-
-            $imageRaw = isset($row['image']) ? $row['image'] : '';
-            $boxList[] = array(
-                'id' => isset($row['id']) ? (int) $row['id'] : 0,
-                'class' => $className,
-                'name' => isset($row['name']) ? $row['name'] : '',
-                'text' => $text,
-                'text_array' => $textArray,
-                'slots' => $slots,
-                'slots_count' => count($slots),
-                'link' => isset($row['link']) ? $row['link'] : '',
-                'file' => $imageRaw,
-                'image' => $imageRaw !== '' ? attachment()->url($imageRaw) : '',
-                'sort' => isset($row['sort']) ? (int) $row['sort'] : 50,
-            );
-        }
-
-        return $boxList;
+        return DataService::formatLegacyBoxes($parent, is_array($rows) ? $rows : array());
     }
 
     /**

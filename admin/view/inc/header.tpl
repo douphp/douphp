@@ -14,6 +14,7 @@
    <li class="dropdown" data-dou-toggle="dropdown"><a href="javaScript:;" class="dropdown-toggle"><i class="bi-person-circle"></i>{$lang.top_welcome}{$global_admin.username}</a>
     <div class="dropdown-menu">
      <a href="{url link='admin.manager.edit' id=$global_admin.user_id}">{$lang.top_manager_edit}</a>
+     <a href="{url link='admin.manager.log'}">{$lang.manager_log}</a>
      <a href="{url link='admin.login.logout'}" class="js-post">{$lang.top_logout}</a>
     </div>
    </li>

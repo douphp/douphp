@@ -27,8 +27,7 @@ if (!defined('IN_DOUCO')) {
 /**
  * data 模块核心服务：碎片化数据读取，承载 {@see DataServiceContract} 的真实现。
  *
- * 两类读路径共用底层私有方法 {@see fetchTree()}（按 group / item / parent 取 data 行 +
- * is_class 父节点递归 child）；各自维护实例缓存，请求生命周期内同样入参不重复打 DB。
+ * 主题字典与旧 box 列表共用一次主题读取，按模块筛选的查询独立加载所需的子集。
  */
 class DataService extends BaseService implements DataServiceContract
 {
@@ -38,6 +37,9 @@ class DataService extends BaseService implements DataServiceContract
      * @var array|null
      */
     private $getCache = null;
+
+    /** @var array 各主题原始行及按父级主键分组的子行 */
+    private $themes = array();
 
     /**
      * 按 (group, item, parent) tuple 缓存的模块查询结果。
@@ -57,7 +59,7 @@ class DataService extends BaseService implements DataServiceContract
      *
      * 模板（theme 列）按上下文解析：常规端取网站主题；api 端（小程序）在此基础上再叠加
      * 小程序模板包（site.miniprogram_code）的行，见 {@see fetchAll()}。
-     * 首次调用打一次 DB，之后任何形态的访问全部命中实例缓存。
+     * 首次调用时每个主题读取一次，之后任何形态的访问全部命中实例缓存。
      *
      * - get()                          整张 dict（按 code 索引）
      * - get('abc')                     单行 array|null
@@ -88,6 +90,85 @@ class DataService extends BaseService implements DataServiceContract
         }
 
         return isset($this->getCache[$code][$field]) ? $this->getCache[$code][$field] : $default;
+    }
+
+    /**
+     * 组装当前网站主题的旧 box 列表，兼容数字和分组编码索引。
+     *
+     * @return array 旧模板使用的 box 列表
+     */
+    public function legacyBoxList()
+    {
+        $theme = $this->loadTheme((string) Config::get('site.site_theme', ''));
+        $list = array();
+        foreach ($theme['rows'] as $parent) {
+            $slug = (string) $parent['code'];
+            if ((int) $parent['is_class'] !== 1 || $slug === '') {
+                continue;
+            }
+
+            $rows = isset($theme['children'][$parent['id']]) ? $theme['children'][$parent['id']] : array();
+            $rows = array_filter($rows, function ($row) {
+                return $row['parent_scope'];
+            });
+            $boxes = self::formatLegacyBoxes($parent, $rows);
+            $list[] = $boxes;
+            $list[$slug] = $boxes;
+        }
+
+        return $list;
+    }
+
+    /**
+     * 组装指定分组的旧 box 条目，保留原始图片引用。
+     *
+     * @param array $parent 分组行
+     * @param array $rows 同一分组的子行
+     * @return array 旧版 box 条目
+     */
+    public static function formatLegacyBoxes(array $parent, array $rows)
+    {
+        $parent = language()->langBox($parent, 'data', 'name');
+        $className = isset($parent['name']) ? $parent['name'] : '';
+        $ids = array();
+        foreach ($rows as $row) {
+            if (is_array($row) && isset($row['id'])) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+        language()->warmup('data', $ids, 'name,text,link,slots');
+
+        $list = array();
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $row = language()->langBox($row, 'data', 'name, text, link');
+            $text = isset($row['text']) ? (string) $row['text'] : '';
+            $textArray = $text === ''
+                ? array()
+                : explode("\n", str_replace(array("\r\n", "\r"), "\n", $text));
+            $rawSlots = isset($row['slots']) ? $row['slots'] : '';
+            $slots = Slots::merge($rawSlots, language()->langValue($rawSlots, 'data', $row['id'], 'slots'));
+            $imageRaw = isset($row['image']) ? $row['image'] : '';
+
+            $list[] = array(
+                'id' => isset($row['id']) ? (int) $row['id'] : 0,
+                'class' => $className,
+                'name' => isset($row['name']) ? $row['name'] : '',
+                'text' => $text,
+                'text_array' => $textArray,
+                'slots' => $slots,
+                'slots_count' => count($slots),
+                'link' => isset($row['link']) ? $row['link'] : '',
+                'file' => $imageRaw,
+                'image' => $imageRaw !== '' ? attachment()->url($imageRaw) : '',
+                'sort' => isset($row['sort']) ? (int) $row['sort'] : 50,
+            );
+        }
+
+        return $list;
     }
 
     /**
@@ -125,7 +206,7 @@ class DataService extends BaseService implements DataServiceContract
     private function fetchAll()
     {
         $siteTheme = (string) Config::get('site.site_theme', '');
-        $dataList = $this->fetchTree('data', '', '', $siteTheme);
+        $dataList = $this->buildThemeTree($siteTheme);
 
         if (!DataTemplate::inMiniprogram()) {
             return $dataList;
@@ -136,7 +217,90 @@ class DataService extends BaseService implements DataServiceContract
             return $dataList;
         }
 
-        return array_merge($dataList, $this->fetchTree('data', '', '', $miniprogramCode));
+        return array_merge($dataList, $this->buildThemeTree($miniprogramCode));
+    }
+
+    /**
+     * 一次载入主题行并按数据库的字符比较规则关联父级。
+     *
+     * @param string $theme 模板标识
+     * @return array 排序后的原始行及各父级的子行
+     */
+    private function loadTheme($theme)
+    {
+        if (isset($this->themes[$theme])) {
+            return $this->themes[$theme];
+        }
+
+        $table = DB::tableName('data');
+        $sql = 'SELECT d.*, p.id AS parent_id, (p.data_group = d.data_group AND p.data_item = d.data_item) AS parent_scope'
+            . ' FROM ' . $table . ' d LEFT JOIN ' . $table . ' p ON p.theme = d.theme AND p.code = d.parent_code'
+            . ' WHERE d.theme = ? ORDER BY d.sort ASC, d.id ASC';
+        $stmt = DB::stmtExecute($sql, array($theme), 's');
+        $data = array('rows' => array(), 'children' => array());
+        $ids = array();
+        if ($stmt !== false) {
+            $result = mysqli_stmt_get_result($stmt);
+            if ($result) {
+                while ($row = DB::fetchAssoc($result)) {
+                    $data['rows'][] = $row;
+                    $ids[] = (int) $row['id'];
+                    if ($row['parent_id'] !== null) {
+                        $data['children'][$row['parent_id']][] = $row;
+                    }
+                }
+                mysqli_free_result($result);
+            }
+            mysqli_stmt_close($stmt);
+        }
+
+        language()->warmup('data', $ids, 'name,image,text,link,slots');
+        $this->themes[$theme] = $data;
+
+        return $data;
+    }
+
+    /**
+     * 生成按编码索引的完整主题字典。
+     *
+     * @param string $theme 模板标识
+     * @return array 含子树的主题字典
+     */
+    private function buildThemeTree($theme)
+    {
+        $data = $this->loadTheme($theme);
+        $list = array();
+        $nodes = array();
+        foreach ($data['rows'] as $row) {
+            $list[$row['code']] = $this->buildThemeNode($row, $data['children'], $nodes);
+        }
+
+        return $list;
+    }
+
+    /**
+     * 整理主题行并复用已组装的节点。
+     *
+     * @param array $row 当前行
+     * @param array $children 按父级主键分组的子行
+     * @param array $nodes 已组装的节点
+     * @return array 带子树的主题行
+     */
+    private function buildThemeNode(array $row, array $children, array &$nodes)
+    {
+        $id = $row['id'];
+        if (!isset($nodes[$id])) {
+            $nodes[$id] = $this->formatRow($row);
+            if ($row['is_class'] && isset($children[$id])) {
+                foreach ($children[$id] as $child) {
+                    if ($child['parent_scope'] || $row['data_group'] === 'all') {
+                        $nodes[$id]['child'][$child['code']] = $this->buildThemeNode($child, $children, $nodes);
+                    }
+                }
+            }
+        }
+
+        return $nodes[$id];
     }
 
     /**
@@ -184,42 +348,52 @@ class DataService extends BaseService implements DataServiceContract
         language()->warmup('data', $slotsIds, 'slots');
 
         foreach ((array) $result as $row) {
-            $row = language()->langBox($row, 'data', 'name, image, text, link');
-
-            $text = (string) $row['text'];
-            $textArray = $text === ''
-                ? array()
-                : explode("\n", str_replace(array("\r\n", "\r"), "\n", $text));
-
-            // 分区文本：主表 map 为基底，多语言覆盖仅替换默认已有键
-            $rawSlots = isset($row['slots']) ? $row['slots'] : '';
-            $slots = Slots::merge($rawSlots, language()->langValue($rawSlots, 'data', $row['id'], 'slots'));
-
-            $child = array();
+            $formatted = $this->formatRow($row);
             if ($row['is_class']) {
-                $child = $this->fetchTree($row['data_group'], $row['data_item'], $row['code'], $theme);
+                $formatted['child'] = $this->fetchTree($row['data_group'], $row['data_item'], $row['code'], $theme);
             }
-
-            $dataList[$row['code']] = array(
-                'id' => $row['id'],
-                'data_group' => $row['data_group'],
-                'data_item' => $row['data_item'],
-                'name' => $row['name'],
-                'code' => $row['code'],
-                'image' => attachment()->url($row['image']),
-                'text' => $row['text'],
-                'text_array' => $textArray,
-                'slots' => $slots,
-                'slots_count' => count($slots),
-                'link' => $row['link'],
-                'is_class' => $row['is_class'],
-                'child' => $row['is_class'] ? $child : array(),
-                'content' => $row['image']
-                    ? '<img src="' . attachment()->url($row['image']) . '">'
-                    : '<span>' . $row['text'] . '</span>',
-            );
+            $dataList[$row['code']] = $formatted;
         }
 
         return $dataList;
+    }
+
+    /**
+     * 整理片段的语言、分区文本和附件地址。
+     *
+     * @param array $row 原始片段行
+     * @return array 模板片段
+     */
+    private function formatRow(array $row)
+    {
+        $row = language()->langBox($row, 'data', 'name, image, text, link');
+        $text = (string) $row['text'];
+        $textArray = $text === ''
+            ? array()
+            : explode("\n", str_replace(array("\r\n", "\r"), "\n", $text));
+
+        // 分区文本：主表 map 为基底，多语言覆盖仅替换默认已有键
+        $rawSlots = isset($row['slots']) ? $row['slots'] : '';
+        $slots = Slots::merge($rawSlots, language()->langValue($rawSlots, 'data', $row['id'], 'slots'));
+        $image = attachment()->url($row['image']);
+
+        return array(
+            'id' => $row['id'],
+            'data_group' => $row['data_group'],
+            'data_item' => $row['data_item'],
+            'name' => $row['name'],
+            'code' => $row['code'],
+            'image' => $image,
+            'text' => $row['text'],
+            'text_array' => $textArray,
+            'slots' => $slots,
+            'slots_count' => count($slots),
+            'link' => $row['link'],
+            'is_class' => $row['is_class'],
+            'child' => array(),
+            'content' => $row['image']
+                ? '<img src="' . $image . '">'
+                : '<span>' . $row['text'] . '</span>',
+        );
     }
 }

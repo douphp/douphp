@@ -82,6 +82,7 @@ return array(
     'setting_submit' => '安装DouPHP',
 
     // cue
+    'cue_mysqli_missing' => 'PHP 未启用 mysqli 扩展，请在 php.ini 中开启 mysqli 扩展后重试。',
     'cue_connect' => '数据库连接失败! 请检查连接参数。',
     'cue_mysql_too_old' => 'MySQL 服务器版本 %s 低于系统最低要求 %s，请升级数据库后重试（MariaDB 10.x 亦可使用）。',
     'cue_no_this_dbname' => '数据库不存在! 且无法自动创建。',

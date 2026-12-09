@@ -27,7 +27,7 @@ if (!defined('IN_DOUCO')) {
  * 与 helper `audit()` 等价。
  *
  * @method static void writeUserLog($userId, $action, $result = 0, $details = '', $ip = null)
- * @method static bool writeBookLog($bookId, $action, $beforeStatus, $afterStatus, $remark = '', $operatorType = 'admin', $operatorId = 0, $ip = null)
+ * @method static bool writeBookLog($bookId, $action, $beforeStatus, $afterStatus, $remark = '', $operatorType = 'admin', $operatorId = 0, $ip = null, array $stats = array())
  * @method static void writeAdminLog($adminId, $action, $result = 0, $details = '', $module = '', $ip = null)
  */
 class Audit extends StaticFacade

@@ -20,7 +20,6 @@ use Dou\Core\Facade\Route;
 use Dou\Core\Foundation\Exception\SiteDebugExceptionRenderer;
 use Dou\Core\Web\Http\ApiResponse;
 use Dou\Core\Web\Http\HttpResponseException;
-use Dou\Core\Web\Http\JsonResponse;
 use Dou\Core\Web\Http\Response;
 
 Route::setDelegate(new \Dou\Admin\Foundation\Routing\Router());
@@ -46,8 +45,8 @@ try {
     redirect($e->getUrl(), $e->getStatusCode())->send();
     exit;
 } catch (\Dou\Core\Foundation\Exception\DomainException $e) {
-    if ($booted && request()->isAjax() && strpos(request()->routeString(), 'ai/generate/') === 0) {
-        ApiResponse::error('INVALID_PARAMS', $e->getMessage(), $e->getErrors())->send();
+    if ($booted && request()->wantsJson()) {
+        ApiResponse::error('INVALID_PARAMS', $e->getMessage(), $e->getErrors(), 422)->send();
         exit;
     }
     if ($booted) {
@@ -83,11 +82,8 @@ function admin_render_uncaught($e, $booted)
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
-        $payload = array(
-            'ok' => false,
-            'error' => $e->getMessage(),
-        );
-        (new JsonResponse($payload, 200, JSON_UNESCAPED_UNICODE))->send();
+        $message = SiteDebugExceptionRenderer::isSiteDebugEnabled() ? $e->getMessage() : ($booted ? lang('illegal') : 'Server Error');
+        ApiResponse::error('SERVER_ERROR', $message, array(), 500)->send();
         exit;
     }
 

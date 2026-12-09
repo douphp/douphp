@@ -11,7 +11,9 @@
     <!-- {/foreach} -->
     <a href="{url link='admin.show'}">{$lang.top_add_show}</a>
     <a href="{url link='admin.page.create'}">{$lang.top_add_page}</a>
+    <!-- {if $global_admin.action_list eq 'ALL'} -->
     <a href="{url link='admin.manager.create'}">{$lang.top_add_manager}</a>
+    <!-- {/if} -->
     <!-- {if $features.link} -->
     <a href="{url link='admin.link'}">{$lang.top_add_link}</a>
     <!-- {/if} -->

@@ -7,7 +7,7 @@
 
 import { action, observable, runInAction } from '../libs/mobx-miniprogram/index.js'
 import type { AuthState } from '../types/store'
-import { http } from '../services/http.js'
+import { advanceAuthSession, http } from '../services/http.js'
 import { clearPromotionUserSn } from '../utils/promotion.js'
 import { route } from '../utils/route.js'
 import { commonStore } from './common.js'
@@ -125,6 +125,7 @@ export const authStore: AuthStore = observable<AuthStore>({
   },
 
   login: action(function (this: AuthStore, payload: LoginPayload) {
+    advanceAuthSession()
     const apiToken = payload.token || ''
     const userId = String(payload.user_id || '')
 
@@ -140,6 +141,7 @@ export const authStore: AuthStore = observable<AuthStore>({
   }),
 
   logout: action(function (this: AuthStore) {
+    advanceAuthSession()
     wx.removeStorageSync('api_token')
     wx.removeStorageSync('user_id')
     wx.removeStorageSync('loginEd')

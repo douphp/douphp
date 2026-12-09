@@ -30,3 +30,5 @@ Route::resource('form', FormController::class)
     ->name('api.')
     ->only(array('index', 'show'))
     ->post(array('submit'));
+
+Route::get('form/{id}/captcha', FormController::class, 'captcha', 'form', 'api.form.captcha');

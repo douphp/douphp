@@ -161,6 +161,10 @@ class CloudController extends BaseController
             throw new DomainException(lang('illegal'), route('admin.setting'));
         }
 
+        if ($type === 'system') {
+            $this->ensureAllAuthority();
+        }
+
         // 离线升级不依赖云端接口：允许在未配置 cloud.api_base 的站点上继续（仅手动放置安装包）。
         if (!$isOffline && rtrim((string) Config::get('cloud.api_base', ''), '/') === '') {
             throw new DomainException(lang('cloud_api_base_missing'), route('admin.setting'));
@@ -524,6 +528,11 @@ class CloudController extends BaseController
         $lockHeld = false;
 
         $updatedState = $session->withLock($installId, function ($state) use ($service, $step, &$response, $session, $runLock, $installId, &$lockHeld) {
+            if ($this->isSystemUpgradeState($state) && !$this->isSuperAdmin()) {
+                throw new \Dou\Core\Web\Http\HttpResponseException(
+                    $this->installStepJson(array('ok' => false, 'error' => lang('without')), 403)
+                );
+            }
             if (!empty($state['finished'])) {
                 $response['ok'] = true;
                 $response['finished'] = true;
@@ -693,6 +702,11 @@ class CloudController extends BaseController
         $installId = (string) $request->input('install_id', '');
         if (!$this->installSession->isValidId($installId)) {
             return $this->installStepJson(array('ok' => false, 'error' => lang('illegal')), 400);
+        }
+
+        $state = $this->installSession->load($installId);
+        if ($state && $this->isSystemUpgradeState($state) && !$this->isSuperAdmin()) {
+            return $this->installStepJson(array('ok' => false, 'error' => lang('without')), 403);
         }
 
         $percent = null;
@@ -1271,6 +1285,28 @@ class CloudController extends BaseController
     }
 
     /**
+     * 根据服务端安装会话识别系统升级。
+     *
+     * @param array $state 安装会话
+     * @return bool
+     */
+    private function isSystemUpgradeState(array $state)
+    {
+        return isset($state['type']) && $state['type'] === 'system';
+    }
+
+    /**
+     * 判断当前管理员是否具有超级管理员权限。
+     *
+     * @return bool
+     */
+    private function isSuperAdmin()
+    {
+        $admin = auth('admin')->user();
+        return isset($admin['action_list']) && $admin['action_list'] === 'ALL';
+    }
+
+    /**
      * 后台超级管理员权限断言。
      *
      * @return void
@@ -1278,8 +1314,7 @@ class CloudController extends BaseController
      */
     private function ensureAllAuthority()
     {
-        $admin = auth('admin')->user();
-        if (!isset($admin['action_list']) || $admin['action_list'] !== 'ALL') {
+        if (!$this->isSuperAdmin()) {
             throw new DomainException(lang('without'), route('admin.setting'));
         }
     }

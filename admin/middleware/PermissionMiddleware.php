@@ -66,6 +66,9 @@ class PermissionMiddleware implements MiddlewareInterface
         $targetId = $request->integer('id', 0);
         $entry = $request->routeEntry();
         $parentModule = $entry !== null ? (string) $entry->parent_module : '';
+        if ($entry !== null && $entry->name === 'admin.index') {
+            return $next();
+        }
 
         // 应用运行端点按业务模块授权；管理页面仍走原 AI 模块权限。
         $sub = (string) $request->routeSub();
@@ -95,7 +98,12 @@ class PermissionMiddleware implements MiddlewareInterface
         }
 
         if (!$this->gate->canAccess($admin, $cur, $action, $targetId, $parentModule)) {
-            throw new HttpResponseException(redirect(ROOT_URL . ADMIN_DIR));
+            if ($request->wantsJson()) {
+                ApiResponse::throwError('FORBIDDEN', lang('without'), array(), 403);
+            }
+            $response = message()->respond(lang('without'), route('admin.index'));
+            $response->setStatusCode(403);
+            throw new HttpResponseException($response);
         }
 
         return $next();

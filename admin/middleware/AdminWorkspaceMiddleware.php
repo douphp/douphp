@@ -14,10 +14,6 @@
 
 namespace Dou\Admin\Middleware;
 
-use Dou\Admin\Service\Backup\MaintenanceModeService;
-use Dou\Admin\Service\Backup\RestoreService;
-use Dou\Admin\Service\Workspace\UpdateBadgeBuilder;
-use Dou\Admin\Service\Workspace\WorkspaceBuilder;
 use Dou\Core\Foundation\Middleware\MiddlewareInterface;
 use Dou\Core\Web\Template\DouView;
 
@@ -37,22 +33,6 @@ if (!defined('IN_DOUCO')) {
  */
 class AdminWorkspaceMiddleware implements MiddlewareInterface
 {
-    /** @var WorkspaceBuilder */
-    private $workspaceBuilder;
-
-    /** @var UpdateBadgeBuilder */
-    private $badgeBuilder;
-
-    /**
-     * @param WorkspaceBuilder $workspaceBuilder
-     * @param UpdateBadgeBuilder $badgeBuilder
-     */
-    public function __construct(WorkspaceBuilder $workspaceBuilder, UpdateBadgeBuilder $badgeBuilder)
-    {
-        $this->workspaceBuilder = $workspaceBuilder;
-        $this->badgeBuilder = $badgeBuilder;
-    }
-
     /**
      * @param callable $next
      * @return mixed
@@ -64,36 +44,14 @@ class AdminWorkspaceMiddleware implements MiddlewareInterface
             return $next();
         }
 
-        // 还原中断超时兜底：维护状态超过 24 小时仍存在则恢复 site_closed 原值，
-        // 避免「还原任务中断 → 前台长期关闭」。正常情况只做一次 is_file。
-        try {
-            $maintenance = new MaintenanceModeService(ROOT_PATH);
-            $maintenance->recoverIfStale(RestoreService::STALE_SECONDS);
-        } catch (\Exception $e) {
-            // 恢复失败不阻断后台请求
-        } catch (\Throwable $e) {
-            // PHP 7+ 的 \Error 同样吞掉
-        }
-
         $engine = app(DouView::class);
         if ($engine === null) {
             return $next();
         }
 
-        $request = request();
         $engine->assign('global_admin', $admin);
-        $engine->assign('workspace', $this->workspaceBuilder->build(
-            (string) $request->routeModule(),
-            // 单页编辑 id：仅 module=page 时被页面树消费（builder 内守卫）
-            (string) $request->route('id', ''),
-            // 预置模块详情 slug：仅 module=preinstall 时被侧栏预置项消费（builder 内守卫）
-            (string) $request->route('slug', '')
-        ));
-
-        $updateBadge = $this->badgeBuilder->build();
-        if ($updateBadge !== null) {
-            $engine->assign('unum', $updateBadge);
-        }
+        $engine->assign('token', csrf()->ensure('static_admin'));
+        $engine->assign('csrf_token', csrf()->token('static_admin'));
 
         return $next();
     }

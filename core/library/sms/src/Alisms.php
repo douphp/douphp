@@ -14,12 +14,10 @@
 
 namespace Dou\Vendor\Sms\Src;
 
-use Dou\Core\Facade\Session;
 use Dou\Core\Service\BaseService;
 use Dou\Core\Infra\Log\Log;
+use Dou\Core\Web\Http\Client;
 use Dou\Core\Foundation\Configuration\Config;
-use Dou\Core\Support\Check;
-use Dou\Core\Support\Str;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -32,12 +30,6 @@ if (!defined('IN_DOUCO')) {
  */
 class Alisms extends BaseService
 {
-    /** @var string 客户端 */
-    protected $client;
-
-    /** @var string 微信小程序需要使用storage储存token */
-    protected $storageSmsToken;
-
     /** @var string 请参阅 https://ak-console.aliyun.com/ 取得您的AK信息 */
     protected $accessKeyId;
 
@@ -58,16 +50,14 @@ class Alisms extends BaseService
      * @param string $accessKeyId 参数accessKeyId。
      * @param string $accessKeySecret 参数accessKeySecret。
      * @param string $signName 参数signName。
-     * @param bool $security 参数security。
+     * @param bool|null $security 是否启用 HTTPS，默认跟随站点协议。
      * @return void 返回结果。
      */
-    function __construct($client = 'web', $storageSmsToken = '', $accessKeyId = '', $accessKeySecret = '', $signName = '', $security = false) {
-        $this->client = $client;
-        $this->storageSmsToken = $storageSmsToken;
+    function __construct($client = 'web', $storageSmsToken = '', $accessKeyId = '', $accessKeySecret = '', $signName = '', $security = null) {
         $this->accessKeyId = $accessKeyId ? $accessKeyId : Config::get('param.sms_accessKeyId');
         $this->accessKeySecret = $accessKeySecret ? $accessKeySecret : Config::get('param.sms_accessKeySecret');
         $this->signName = $signName ? $signName : Config::get('param.sms_SignName');
-        $this->security = $security;
+        $this->security = $security === null ? (defined('IS_HTTPS') && IS_HTTPS) : (bool) $security;
     }
 
     /**
@@ -79,6 +69,24 @@ class Alisms extends BaseService
      * @return mixed 返回结果。
      */
     function sendSms($phone_number, $TemplateCode, $TemplateParam) {
+        $result = $this->sendSmsResult($phone_number, $TemplateCode, $TemplateParam);
+        return $result['status'] === 'success' ? 'success' : $result['message'];
+    }
+
+    /**
+     * 发送短信并返回可用于业务提示的结果。
+     *
+     * @param string $phone_number 收件手机号
+     * @param string $TemplateCode 短信模板
+     * @param array $TemplateParam 模板参数
+     * @return array 发送结果
+     */
+    public function sendSmsResult($phone_number, $TemplateCode, $TemplateParam) {
+        if (!$this->accessKeyId || !$this->accessKeySecret || !$this->signName || !$TemplateCode) {
+            Log::error('Sms configuration incomplete', array('channel' => 'sms', 'provider' => 'aliyun'));
+            return array('status' => 'unavailable', 'message' => '短信服务暂不可用');
+        }
+
         $params = array ();
 
         // *** 需用户填写部分 ***
@@ -125,151 +133,42 @@ class Alisms extends BaseService
             $security
         );
 
-        $code = $content->Code;
-        if ($code == 'OK') {
-            return 'success';
-        } elseif ($code == 'isv.MOBILE_NUMBER_ILLEGAL') {
-            return '手机号输入有误，请重新输入';
-        } elseif ($code == 'isv.TEMPLATE_MISSING_PARAMETERS') {
-            return '模板内容中的变量未全部赋值';
-        } elseif ($code == 'isv.SMS_TEMPLATE_ILLEGAL') {
-            return '短信模板不存在，或未经审核通过';
-        } elseif ($code == 'isv.SMS_SIGNATURE_ILLEGAL	短信签名不合法') {
-            return '签名不存在，或未经审核通过';
-        } elseif ($code == 'isv.OUT_OF_SERVICE') {
-            return '短信账户余额不足';
-        } elseif ($code == 'isv.BUSINESS_LIMIT_CONTROL') {
-            return '短信发送频率超限';
-        } elseif ($code == 'isv.AMOUNT_NOT_ENOUGH') {
-            return '阿里云账户余额不足';
-        } else {
-            Log::error('Sms provider returned error code', array(
-                'channel' => 'sms',
-                'provider' => 'aliyun',
-                'code' => (string) $code,
-                'phone' => (string) $phone_number,
-                'template' => (string) $TemplateCode,
-            ));
-            return $code;
-        }
-    }
-
-    /**
-     * 执行smsTokenSet操作。
-     *
-     * @return mixed 返回结果。
-     */
-    function smsTokenSet() {
-        $sms_token = strtoupper(Str::randomByType('letter.number', 5));
-
-        $temp_id = $this->smsTempId();
-
-        if ($this->client == 'miniprogram' || $this->client == 'api') {
-            $data['storage_sms_token'] = md5($sms_token . DOU_SHELL);
-            $data['sms_token'] = $sms_token;
-
-            return $data;
-        } else {
-            $_SESSION[$temp_id] = md5($sms_token . DOU_SHELL);
-
-            return $sms_token;
-        }
-    }
-
-    /**
-     * 执行smsTokenCheck操作。
-     *
-     * @param mixed $sms_token 参数sms_token。
-     * @return string 返回结果。
-     */
-    function smsTokenCheck($sms_token) {
-        if ($this->client == 'miniprogram' || $this->client == 'api') {
-            if ($this->storageSmsToken && $sms_token == $this->storageSmsToken) {
-                return 'ok'; // 返回令牌验证成功标记
-            } else {
-                return 'wrong';
-            }
-        } else {
-            $temp_id = $this->smsTempId();
-            if (isset($_SESSION[$temp_id]) && $sms_token == $_SESSION[$temp_id]) {
-                return 'ok';
-            } else {
-                return 'wrong';
-            }
-        }
-    }
-
-    /**
-     * 执行smsTempId操作。
-     *
-     * @return mixed 返回结果。
-     */
-    function smsTempId() {
-        $temp_id = substr(md5('sms' . DOU_SHELL) , 0 , 16);
-        return $temp_id;
-    }
-
-    /**
-     * 执行smsOntime操作。
-     *
-     * @param string $ontime 参数ontime。
-     * @param int $timeout 参数timeout。
-     * @return bool 返回结果。
-     */
-    function smsOntime($ontime = '', $timeout = 300) {
-        $cur_time = time(); // 当前时间
-        if ($cur_time - $ontime < $timeout) { // 当前时间减去发送时间的值与超时时间比较
-            return true;
-        }
-    }
-
-    /**
-     * 执行captcha操作。
-     *
-     * @param mixed $sms_token 参数sms_token。
-     * @param mixed $mobile 参数mobile。
-     * @return mixed 返回结果。
-     */
-    function captcha($sms_token, $mobile) {
-        if ($this->smsTokenCheck($sms_token)) {
-            $mobile = Check::mobile($mobile) ? $mobile : '';
-
-            if (!empty($mobile)) {
-                $TemplateCode['code'] = Str::randomByType('number', 4); // 随机验证码
-                $msg = $this->sendSms($mobile, Config::get('param.sms_TemplateCode'), $TemplateCode); // 发送短信并返回信息给AJAX
-
-                if ($msg == 'success') {
-                    Session::set('sms', $mobile, 'mobile'); // 缓存发送验证码的手机号
-                    Session::set('sms', time(), 'ontime');
-                    Session::set('sms', md5($TemplateCode['code'] . $mobile . DOU_SHELL), 'code');
-                    Session::set('sms', $TemplateCode['code'], 'number');
-
-                    if ($this->client == 'miniprogram' || $this->client == 'api')
-                        $response['sms'] = Session::arr('sms');
-                }
-                $response['msg'] = $msg;
-            } else {
-                $response['msg'] = lang('user_mobile_cue');
-            }
-        } else {
-            $response['msg'] = lang('illegal');
+        $code = isset($content->Code) ? (string) $content->Code : '';
+        if ($code === 'OK') {
+            return array('status' => 'success', 'message' => 'success');
         }
 
-        return $response;
+        $errors = array(
+            'isv.MOBILE_NUMBER_ILLEGAL' => array('invalid_recipient', '手机号输入有误，请重新输入'),
+            'isv.TEMPLATE_MISSING_PARAMETERS' => array('unavailable', '模板内容中的变量未全部赋值'),
+            'isv.SMS_TEMPLATE_ILLEGAL' => array('unavailable', '短信模板不存在，或未经审核通过'),
+            'isv.SMS_SIGNATURE_ILLEGAL' => array('unavailable', '签名不存在，或未经审核通过'),
+            'isv.OUT_OF_SERVICE' => array('unavailable', '短信账户余额不足'),
+            'isv.BUSINESS_LIMIT_CONTROL' => array('rate_limited', '短信发送频率超限'),
+            'isv.AMOUNT_NOT_ENOUGH' => array('unavailable', '阿里云账户余额不足'),
+        );
+        Log::error('Sms provider rejected request', array(
+            'channel' => 'sms',
+            'provider' => 'aliyun',
+            'code' => $code,
+            'provider_request_id' => isset($content->RequestId) ? (string) $content->RequestId : '',
+        ));
+        $failure = isset($errors[$code]) ? $errors[$code] : array('failed', $code !== '' ? $code : '短信发送失败');
+        return array('status' => $failure[0], 'message' => $failure[1]);
     }
 
     /**
-     * 执行request操作。
+     * 发送签名后的阿里云请求。
      *
      * @param mixed $accessKeyId 参数accessKeyId。
      * @param mixed $accessKeySecret 参数accessKeySecret。
      * @param mixed $domain 参数domain。
      * @param mixed $params 参数params。
-     * @param bool $security 参数security。
+     * @param bool|null $security 是否启用 HTTPS，默认跟随客户端。
      * @param string $method 参数method。
      * @return mixed 返回结果。
      */
-    public function request($accessKeyId, $accessKeySecret, $domain, $params, $security=false, $method='POST') {
+    public function request($accessKeyId, $accessKeySecret, $domain, $params, $security=null, $method='POST') {
         $apiParams = array_merge(array (
             "SignatureMethod" => "HMAC-SHA1",
             "SignatureNonce" => uniqid(mt_rand(0,0xffff), true),
@@ -291,21 +190,23 @@ class Alisms extends BaseService
 
         $signature = $this->encode($sign);
 
+        $security = $security === null ? $this->security : (bool) $security;
         $url = ($security ? 'https' : 'http')."://{$domain}/";
 
-        try {
-            $content = $this->fetchContent($url, $method, "Signature={$signature}{$sortedQueryStringTmp}");
-            return json_decode($content);
-        } catch( \Exception $e) { // 如果有抛出错误信息
-            Log::error('Sms request exception', array(
+        $result = Client::request($method, $url, "Signature={$signature}{$sortedQueryStringTmp}", array(
+            'Content-Type: application/x-www-form-urlencoded',
+            'x-sdk-client: php/2.0.0',
+        ), array('timeout' => 5, 'connect_timeout' => 5, 'return_meta' => true));
+        if (!empty($result['errno']) || empty($result['body'])) {
+            Log::error('Sms transport failed', array(
                 'channel' => 'sms',
                 'provider' => 'aliyun',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => (int) $e->getLine(),
+                'http_status' => $result['http_code'],
+                'errno' => $result['errno'],
             ));
             return false;
         }
+        return json_decode((string) $result['body']);
     }
 
     /**
@@ -323,45 +224,4 @@ class Alisms extends BaseService
         return $res;
     }
 
-    /**
-     * 执行fetchContent操作。
-     *
-     * @param mixed $url 参数url。
-     * @param mixed $method 参数method。
-     * @param mixed $body 参数body。
-     * @return mixed 返回结果。
-     */
-    private function fetchContent($url, $method, $body) {
-        $ch = curl_init();
-
-        if($method == 'POST') {
-            curl_setopt($ch, CURLOPT_POST, 1);//post提交方式
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
-        } else {
-            $url .= '?'.$body;
-        }
-
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-            "x-sdk-client" => "php/2.0.0"
-        ));
-
-        if(substr($url, 0,5) == 'https') {
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-        }
-
-        $rtn = curl_exec($ch);
-
-        if($rtn === false) {
-            // 大多由设置等原因引起，一般无法保障后续逻辑正常执行，
-            // 所以这里触发的是E_USER_ERROR，会终止脚本执行，无法被try...catch捕获，需要用户排查环境、网络等故障
-            // trigger_error("[CURL_" . curl_errno($ch) . "]: " . curl_error($ch), E_USER_ERROR);
-        }
-        if (PHP_VERSION_ID < 80000) curl_close($ch);
-
-        return $rtn;
-    }
 }

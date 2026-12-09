@@ -179,9 +179,19 @@ class SiteMail
         $body .= Config::get('site.site_name', '') . '. ' . $siteUrl;
 
         $subject = isset($lang['user_password_reset_title']) ? $lang['user_password_reset_title'] : '';
-        $altBody = isset($lang['mail_altbody']) ? $lang['mail_altbody'] : '';
+        $debugTraces = null;
+        $result = Mail::sendMailResult($email, $subject, $body, $resetUrl, $debugTraces, 10);
+        if (empty($result['success'])) {
+            \Dou\Core\Infra\Log\Log::error('Password reset email delivery failed', array(
+                'channel' => 'mail',
+                'category' => empty($result['configuration_error']) ? 'delivery' : 'configuration',
+                'smtp_code' => isset($result['smtp_code']) ? (int) $result['smtp_code'] : 0,
+                'request_id' => \Dou\Core\Web\Http\ApiResponse::requestId(),
+            ));
+            return false;
+        }
 
-        return (bool) self::deliver($email, $subject, $body, $altBody);
+        return true;
     }
 
     /**

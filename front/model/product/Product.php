@@ -191,6 +191,35 @@ class Product extends Model
     }
 
     /**
+     * 分类路径（自身 + 祖先），供券范围等外部上下文按分类匹配。
+     *
+     * @param int $catId
+     * @return array
+     */
+    public static function categoryPath($catId)
+    {
+        $catId = (int) $catId;
+        if ($catId <= 0) {
+            return array();
+        }
+
+        $parentMap = array();
+        foreach ((array) DB::table('product_category')->field('id, parent_id')->select() as $row) {
+            $parentMap[(int) $row['id']] = (int) $row['parent_id'];
+        }
+
+        $path = array();
+        $seen = array();
+        while ($catId > 0 && !isset($seen[$catId])) {
+            $path[] = $catId;
+            $seen[$catId] = true;
+            $catId = isset($parentMap[$catId]) ? (int) $parentMap[$catId] : 0;
+        }
+
+        return $path;
+    }
+
+    /**
      * API 属性计算基础字段
      *
      * @param int $productId

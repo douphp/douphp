@@ -33,6 +33,14 @@
         </block>
        </view>
       </view>
+      <view class="dl" wx:if="{{form.captcha_required}}">
+       <view class="dt">{{lang.captcha || "验证码"}}</view>
+       <view class="dd">
+        <input class="text-input" name="captcha" value="{{captchaAnswer}}" maxlength="4" bindinput="updateCaptchaAnswer" />
+        <image wx:if="{{captchaImage}}" src="{{captchaImage}}" mode="widthFix" style="width:80px" bindtap="refreshCaptcha" />
+        <view bindtap="refreshCaptcha">{{captchaLoading ? "加载中" : "换一张"}}</view>
+       </view>
+      </view>
       <view class="submit">
        <input hidden="true" name="form_id" value="{{form.form_id}}" />
        <button class="btn" formType="submit">{{lang.btn_submit}}</button>
