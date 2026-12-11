@@ -17,8 +17,8 @@ namespace Dou\Admin\Service\Product;
 use Dou\Admin\Model\Product\Product;
 use Dou\Admin\Model\Product\ProductCategory;
 use Dou\Admin\Service\Concerns\DecoratesAdminMetadata;
+use Dou\Admin\Service\Concerns\SavesLanguageDrafts;
 use Dou\Admin\Service\Concerns\SavesMetadata;
-use Dou\Admin\Service\Language\LanguageDraftService;
 use Dou\Core\Facade\DB;
 use Dou\Core\Facade\Image;
 use Dou\Core\Filesystem\Storage;
@@ -53,6 +53,7 @@ class ProductService extends BaseService
 {
     use SavesMetadata;
     use DecoratesAdminMetadata;
+    use SavesLanguageDrafts;
     /** @var \Dou\Core\Filesystem\Disk */
     private $disk;
 
@@ -62,20 +63,15 @@ class ProductService extends BaseService
     /** @var MarkdownRenderer */
     private $markdown;
 
-    /** @var LanguageDraftService */
-    private $languageDraft;
-
     /**
      * @param PricingService $pricingService
      * @param MarkdownRenderer $markdown
-     * @param LanguageDraftService $languageDraft
      */
-    public function __construct(PricingService $pricingService, MarkdownRenderer $markdown, LanguageDraftService $languageDraft)
+    public function __construct(PricingService $pricingService, MarkdownRenderer $markdown)
     {
         $this->disk = Storage::disk('product');
         $this->pricingService = $pricingService;
         $this->markdown = $markdown;
-        $this->languageDraft = $languageDraft;
     }
 
     /**
@@ -246,7 +242,7 @@ class ProductService extends BaseService
         if ($metadataPlan !== null) {
             $data['metadata'] = $metadataPlan['json'];
         }
-        $languagePlan = $this->languageDraft->begin('product', $data, 0, $adminId);
+        $languagePlan = $this->languageDraftBegin('product', $data, 0, $adminId);
         unset($data['language_draft']);
 
         try {
@@ -266,7 +262,7 @@ class ProductService extends BaseService
                     }
                 }
 
-                $this->languageDraft->commit($languagePlan, $newId, $adminId);
+                $this->languageDraftCommit($languagePlan, $newId, $adminId);
                 if ($attributeService && $attributePlan) {
                     $attributeService->commitPending($attributePlan, $newId);
                 }
@@ -279,12 +275,12 @@ class ProductService extends BaseService
                 return $newId;
             });
         } catch (\Exception $e) {
-            $this->languageDraft->abort($languagePlan);
+            $this->languageDraftAbort($languagePlan);
             throw $e;
         }
 
         $this->metadataPurge($metadataPlan, $newId);
-        $this->languageDraft->purge($languagePlan, $newId);
+        $this->languageDraftPurge($languagePlan, $newId);
         audit()->writeAdminLog($adminId, AdminLogAction::CREATE, 1, (string) $data['title']);
 
         return $newId;
@@ -353,7 +349,7 @@ class ProductService extends BaseService
         unset($data['attribute_value'], $data['attribute_value_lang']);
 
         $metadataPlan = $this->metadataBegin('product', $data, $id, $this->metadataExistingRaw($product), $adminId);
-        $languagePlan = $this->languageDraft->begin('product', $data, $id, $adminId);
+        $languagePlan = $this->languageDraftBegin('product', $data, $id, $adminId);
         unset($data['language_draft']);
         $image = attachment()->store('product', $id, UploadedFile::fromGlobals('image'), 'main', AttachmentUploadOptions::create()->withThumbnail(Config::get('site.thumb_width', 0), Config::get('site.thumb_height', 0))->withUploader('admin', $adminId));
         $deleteImage = ($image === '' && !empty($data['image_delete']));
@@ -381,7 +377,7 @@ class ProductService extends BaseService
                 if ($product->fill($data, 'update')->save() === false) {
                     throw new DomainException(lang('operation_failed'), route('admin.product'));
                 }
-                $this->languageDraft->commit($languagePlan, $id, $adminId);
+                $this->languageDraftCommit($languagePlan, $id, $adminId);
                 if ($attributeService && $attributePlan) {
                     $attributeService->commitPending($attributePlan, $id);
                 }
@@ -389,12 +385,12 @@ class ProductService extends BaseService
             });
         } catch (\Exception $e) {
             $this->metadataAbort($metadataPlan);
-            $this->languageDraft->abort($languagePlan);
+            $this->languageDraftAbort($languagePlan);
             throw $e;
         }
 
         $this->metadataPurge($metadataPlan, $id);
-        $this->languageDraft->purge($languagePlan, $id);
+        $this->languageDraftPurge($languagePlan, $id);
         if ($deleteImage && $oldImageNumber !== '') {
             attachment()->delete($oldImageNumber);
         }

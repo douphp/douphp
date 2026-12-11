@@ -219,8 +219,8 @@
         return raw;
     }
 
-    function renderContent(container, html) {
-        if (html.indexOf('<img') < 0) {
+    function renderContent(container, html, media) {
+        if (!media && html.indexOf('<img') < 0) {
             return errorText({ responseText: html });
         }
         var target = targetOf(container);
@@ -393,7 +393,8 @@
 
     function isAttachment(container) {
         var type = attr(container, 'data-file-type', '');
-        return type === 'attach' || type === 'attachment' || type === 'single';
+        return type === 'attach' || type === 'attachment' || type === 'single'
+            || (type === 'content' && container.hasAttribute('data-file-chunk-bytes'));
     }
 
     /**
@@ -462,6 +463,7 @@
             body.append('token', token());
             body.append('upload_id', id);
             body.append('original_name', item.name);
+            body.append('language_pack', attr(container, 'data-file-language-pack', ''));
             body.append('total_bytes', item.file.size);
             body.append('extensions', attr(container, 'data-file-extensions', ''));
             body.append('max_size', attr(container, 'data-file-max-size', ''));
@@ -492,7 +494,13 @@
                         return;
                     }
                     var list = listOf(container);
-                    if (attr(container, 'data-file-type', '') === 'single') {
+                    if (attr(container, 'data-file-type', '') === 'content') {
+                        var error = renderContent(container, result.html, true);
+                        if (error) {
+                            finish(error);
+                            return;
+                        }
+                    } else if (attr(container, 'data-file-type', '') === 'single') {
                         list.innerHTML = result.html;
                         setSingleChange(container, result.number);
                         setBusy(container, false);
@@ -874,7 +882,7 @@
          * @return {boolean}
          */
         allowSubmit: function (form) {
-            var containers = form.querySelectorAll('.file-upload[data-file-type]');
+            var containers = form.querySelectorAll('.file-upload[data-file-type], [data-file-chunk-bytes][data-file-type]');
             for (var i = 0; i < containers.length; i++) {
                 if (isBusy(containers[i])) {
                     window.alert(tr('attachment_upload_pending', '请等待文件操作完成后再提交。'));

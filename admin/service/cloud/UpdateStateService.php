@@ -43,10 +43,19 @@ class UpdateStateService extends BaseService
             $localSite = isset($updateDate[$type]) ? $updateDate[$type] : array();
 
             if ($type === 'theme') {
+                $localSite = $this->existingExtensionRecords($localSite, 'theme');
                 $localSite['module'] = isset($updateDate['module']) ? $updateDate['module'] : array();
+            } elseif ($type === 'plugin') {
+                $localSite = $this->existingExtensionRecords($localSite, 'plugin');
             }
         } else {
             $localSite = is_array($updateDate) ? $updateDate : array();
+            if (isset($localSite['theme'])) {
+                $localSite['theme'] = $this->existingExtensionRecords($localSite['theme'], 'theme');
+            }
+            if (isset($localSite['plugin'])) {
+                $localSite['plugin'] = $this->existingExtensionRecords($localSite['plugin'], 'plugin');
+            }
         }
 
         $localSite['cloud_account'] = array(
@@ -123,6 +132,74 @@ class UpdateStateService extends BaseService
         DB::table('config')
             ->where('name', 'update_date')
             ->update(array('value' => serialize($updateDate)));
+    }
+
+    /**
+     * 清理目录已不存在的扩展安装记录。
+     *
+     * 目录是「已安装」的唯一事实来源：用户手工删除 theme/<slug>/ 或 plugin/<slug>/ 后，
+     * 残留的 update_date 记录会让云端继续按已安装 / 待更新处理。
+     *
+     * @param string $type theme|plugin
+     * @return void
+     */
+    public function pruneMissingExtensionRecords($type)
+    {
+        if ($type !== 'theme' && $type !== 'plugin') {
+            return;
+        }
+
+        $raw = DB::table('config')->where('name', 'update_date')->value('value');
+        if (!is_string($raw) || $raw === '') {
+            return;
+        }
+
+        $map = @unserialize($raw);
+        if (!is_array($map) || !isset($map[$type]) || !is_array($map[$type])) {
+            return;
+        }
+
+        $kept = $this->existingExtensionRecords($map[$type], $type);
+        if (count($kept) === count($map[$type])) {
+            return;
+        }
+
+        $map[$type] = $kept;
+        $serialized = serialize($map);
+        DB::table('config')
+            ->where('name', 'update_date')
+            ->update(array('value' => $serialized));
+
+        // 同请求内 Config 为启动时快照：同步最新账本，避免后续 localsite 仍带旧记录
+        Config::set('site.update_date', $serialized);
+    }
+
+    /**
+     * 过滤目录已不存在的扩展记录。
+     *
+     * @param mixed  $records 扩展账本（slug => 日期）
+     * @param string $type    theme|plugin
+     * @return array
+     */
+    private function existingExtensionRecords($records, $type)
+    {
+        if (!is_array($records)) {
+            return array();
+        }
+
+        if ($type === 'plugin') {
+            $root = defined('PLUGIN_PATH') ? rtrim((string) PLUGIN_PATH, '/\\') . '/' : ROOT_PATH . 'plugin/';
+        } else {
+            $root = ROOT_PATH . 'theme/';
+        }
+
+        foreach (array_keys($records) as $slug) {
+            if (!is_dir($root . $slug)) {
+                unset($records[$slug]);
+            }
+        }
+
+        return $records;
     }
 
     /**

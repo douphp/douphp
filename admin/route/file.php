@@ -15,7 +15,7 @@
 /**
  * file 后台声明式路由
  *
- * 声明 ?route=file/<action> 形态：附件管理。box（展示位文件管理）/ delete / bigfile，无 index 根。
+ * 声明 ?route=file/<action> 形态：附件管理。box（展示位文件管理）/ destroy，无 index 根。
  */
 
 use Dou\Admin\Controller\File\FileController;
@@ -30,4 +30,4 @@ Route::group('file', FileController::class)->name('admin.')
     ->root('__noop__')
     // 公用文件路由的业务模块由控制器按请求或附件记录判定。
     ->withoutMiddleware(['permission'])
-    ->post(['box', 'crop', 'cropPref', 'destroy', 'bigfile']);
+    ->post(['box', 'crop', 'cropPref', 'destroy']);

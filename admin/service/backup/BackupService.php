@@ -23,6 +23,8 @@ use Dou\Core\Infra\Database\DbDumpRestoreCheck;
 use Dou\Core\Infra\Database\DbDumpService;
 use Dou\Core\Service\Admin\AdminLogAction;
 use Dou\Core\Service\BaseService;
+use Dou\Core\Service\System\BackupRestoreWorkspace;
+use Dou\Core\Service\System\TempCleanupService;
 use Dou\Core\Support\Arr;
 use Dou\Core\Support\Check;
 use Dou\Core\Support\DbVersion;
@@ -47,6 +49,9 @@ class BackupService extends BaseService
 
     /** @var DbDumpService 共享导出引擎（core，快照通道同源） */
     protected $dbDump;
+
+    /** @var BackupRestoreWorkspace 还原隔离工作区 */
+    private $restoreWorkspace;
 
     /**
      * 备份包解压条目白名单。
@@ -75,6 +80,7 @@ class BackupService extends BaseService
             @mkdir($backupDir, 0777, true);
         }
         $this->dbDump = new DbDumpService();
+        $this->restoreWorkspace = new BackupRestoreWorkspace(STORAGE_PATH);
     }
 
     /**
@@ -404,7 +410,10 @@ class BackupService extends BaseService
             if (@file_put_contents($bakfile, $sqldump) !== strlen($sqldump)) {
                 throw new DomainException(lang('backup_no_save'), route('admin.backup'));
             }
-            @chmod($bakfile, 0777);
+            // chmod 可能被 disable_functions 禁用，调用前需判断，禁用后跳过权限设置
+            if (function_exists('chmod')) {
+                @chmod($bakfile, 0777);
+            }
 
             // 提示只面向最终产物：工作分卷随后会被打包并删除，不暴露 xxx_1.sql 这类中间文件名；
             // $volid 本轮已自增，实际写入的是上一号；$nextTableid 即已导完的表数
@@ -502,6 +511,9 @@ class BackupService extends BaseService
      */
     public function runImport(array $req)
     {
+        if (!TempCleanupService::holdUsageLock()) {
+            throw new DomainException(lang('backup_zip_lock_failed'), route('admin.backup.restore'));
+        }
         try {
             $filename = Arr::get($req, 'sql_filename', '');
             if (!$this->isBackupFile($filename) || strtolower(FileHelper::extension($filename)) !== 'zip') {
@@ -514,7 +526,10 @@ class BackupService extends BaseService
             if (!isset($req['volid'])) {
                 $this->clearRestore();
                 $package = $this->inspectRestorePackage($filename);
-                $directory = STORAGE_PATH . 'cache/backup_restore_' . uniqid('', true) . '/';
+                $directory = $this->restoreWorkspace->create();
+                if ($directory === false) {
+                    throw new DomainException(lang('backup_zip_extract_failed'), route('admin.backup.restore'));
+                }
                 $state = array(
                     'filename' => $filename,
                     'directory' => $directory,
@@ -549,6 +564,7 @@ class BackupService extends BaseService
                         }
                     }
                 }
+                $this->restoreWorkspace->touch($directory);
                 return array(
                     'message' => $filename . lang('backup_file_unzip_success'),
                     'back_url' => route('admin.backup.import', array('sql_filename' => $filename, 'volid' => 1, 'token' => Arr::get($req, 'token', ''))),
@@ -558,8 +574,12 @@ class BackupService extends BaseService
             }
             $volid = (int) $req['volid'];
             if (!$state || !isset($state['has_vector']) || $state['filename'] !== $filename || $volid !== $state['next']
-                || !isset($state['files'][$volid - 1])) {
+                || !isset($state['files'][$volid - 1], $state['directory'])
+                || !$this->restoreWorkspace->isAvailable($state['directory'])) {
                 throw new DomainException(lang('backup_zip_state_invalid'), route('admin.backup.restore'));
+            }
+            if (!$this->restoreWorkspace->touch($state['directory'])) {
+                throw new DomainException(lang('backup_zip_extract_failed'), route('admin.backup.restore'));
             }
             $file = $state['files'][$volid - 1];
             $sql = @file_get_contents($state['directory'] . $file);
@@ -584,6 +604,7 @@ class BackupService extends BaseService
             $state['next']++;
             Session::set('backup_restore', $state);
             if ($volid < count($state['files'])) {
+                $this->restoreWorkspace->touch($state['directory']);
                 return array(
                     'message' => str_replace('d%', basename($file), lang('backup_restore_now'))
                         . ($failed ? $this->importFailedNotice($failed) : ''),
@@ -776,9 +797,8 @@ class BackupService extends BaseService
     protected function clearRestore()
     {
         $state = Session::arr('backup_restore');
-        if (!empty($state['directory'])
-            && preg_match('#^' . preg_quote(STORAGE_PATH . 'cache/backup_restore_', '#') . '[a-z0-9.]+/$#D', $state['directory'])) {
-            FileHelper::delDir($state['directory']);
+        if (isset($state['directory'])) {
+            $this->restoreWorkspace->remove($state['directory']);
         }
         Session::del('backup_restore');
     }

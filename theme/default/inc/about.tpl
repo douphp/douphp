@@ -5,9 +5,9 @@
    <div class="col-md-4">
     <div class="img scale"> 
      <!-- {if $data.about.image} --> 
-     <img src="{$data.about.image}" /> 
+     <img src="{$data.about.image}" alt="{$about.name}" loading="lazy" /> 
      <!-- {else} --> 
-     <img src="../images/img_about.jpg" /> 
+     <img src="../images/img_about.jpg" alt="{$about.name}" loading="lazy" /> 
      <!-- {/if} --> 
     </div>
    </div>

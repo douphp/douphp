@@ -31,8 +31,7 @@ if (!defined('IN_DOUCO')) {
  *
  * 与后台 Admin\Service\Article\ArticleService 的 insert() / update() 链条对齐，
  * 去除草稿令牌 / 后台会话依赖，适配开放平台应用身份：
- * - 正文按客户端声明的 content_format 处理：markdown 源码原样入库（读端 Parsedown
- *   safe mode 渲染），html 走 XSS 过滤（与后台 ueditor 保存链一致）；
+ * - 正文按声明的 content_format 安全渲染或净化后保存为 HTML。
  * - content_remote_image_local 开启时按 open.image_hosts 白名单转存正文远程图进附件库
  *   （空白名单 = 全部经下载器公网校验；非空白名单 = 仅名单内域名下载，其余保留远程）；
  * - operator_type='open' + operator_id=$appId 标记来源应用；
@@ -218,7 +217,7 @@ class ArticlePublishService extends BaseService
     /**
      * 保存端正文处理：按客户端声明的 content_format 决定。
      *
-     * - markdown：源码原样入库（读端 Parsedown safe mode 渲染；XSS 过滤会破坏语法结构）；
+     * - markdown：使用 Parsedown 安全模式渲染后保存 HTML；
      * - html（含缺省）：与后台 ueditor 保存链一致，经 xss()->content() 过滤。
      *
      * @param string|null $content
@@ -229,12 +228,10 @@ class ArticlePublishService extends BaseService
     {
         $content = $content !== null ? (string) $content : '';
         if (trim((string) $format) === 'markdown') {
-            return $content;
+            return $this->markdown->renderMarkdown($content);
         }
 
-        $xss = xss();
-
-        return $xss !== null ? $xss->content($content) : $content;
+        return $this->markdown->sanitizeHtml($content);
     }
 
     /**
@@ -311,8 +308,7 @@ class ArticlePublishService extends BaseService
      * 按 open.image_hosts 白名单转存正文远程图，逐张替换为本地附件 URL。
      *
      * 跳过项（保持原样）：站内 URL（ROOT_URL 前缀）、宿主不在白名单（白名单非空时）、
-     * 下载失败（SSRF 拒绝 / 网络错误）。扫描模式与 ContentImageImporter 对齐：
-     * vditor 取 Markdown 图片语法，其余取 `<img src>`。
+     * 下载失败（SSRF 拒绝 / 网络错误）。两种正文格式均已转换为安全的 HTML。
      *
      * @param int $articleId
      * @param string $content
@@ -327,15 +323,13 @@ class ArticlePublishService extends BaseService
         }
 
         $hosts = array_filter(array_map('trim', (array) Config::get('open.image_hosts', array())), 'strlen');
-        $pattern = (Config::get('site.editor', '') === 'vditor')
-            ? '/\]\((https?:\/\/[^)\s]+)/i'
-            : '/<img\b[^>]*\ssrc=["\']([^"\']+)["\'][^>]*>/i';
+        $pattern = '/<img\b[^>]*\ssrc=["\']([^"\']+)["\'][^>]*>/i';
         $selfBase = rtrim((string) ROOT_URL, '/');
 
         $result = preg_replace_callback(
             $pattern,
             function ($matches) use ($articleId, $hosts, $selfBase, $uploaderAdminId) {
-                $remoteUrl = $matches[1];
+                $remoteUrl = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 if ($remoteUrl === '' || strpos($remoteUrl, $selfBase) === 0) {
                     return $matches[0];
                 }
@@ -357,7 +351,7 @@ class ArticlePublishService extends BaseService
                     return $matches[0];
                 }
 
-                return str_replace($remoteUrl, $localUrl, $matches[0]);
+                return str_replace($matches[1], htmlspecialchars($localUrl, ENT_QUOTES, 'UTF-8'), $matches[0]);
             },
             $content
         );

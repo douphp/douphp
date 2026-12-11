@@ -84,7 +84,7 @@
            <textarea name="{$cfg_list.name}" cols="83" rows="8" class="textarea" />{$cfg_list.value}</textarea>
            <!-- {else} -->
            {if $cfg_list.name eq 'domain'}
-           <input type="text" name="{$cfg_list.name}" value="{$cfg_list.value}" placeholder="{$site.root_url}" size="80" class="input" />
+           <input type="text" name="{$cfg_list.name}" value="{if $domain_candidate}{$domain_candidate}{else}{$cfg_list.value}{/if}" placeholder="{$site.root_url}" size="80" class="input" required />
            {elseif $cfg_list.name eq 'mail_username'}
            <input type="text" name="{$cfg_list.name}" value="{$cfg_list.value}" size="70" class="input" style="display:inline-block" />
            <button type="button" class="btn-secondary" id="mail-test-send" data-route="admin.setting.testMail">{$lang.mail_test_send}</button>

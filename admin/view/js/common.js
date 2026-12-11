@@ -1706,181 +1706,6 @@ function boxClass(target_a, text_a, target_b, text_b) {
 
 /**
  +----------------------------------------------------------
- * 大文件上传
- +----------------------------------------------------------
- */
-function fileBig(type, target, module, item_id, editor = "ueditor", draft_token = "") {
-  // 初始化
-  var itemId = "#" + target + "BigFile";
-
-  // 视图模板已将文件域类名统一为 input-block，按类型取容器内首个文件控件
-  var fileId = document.querySelector(itemId + " input[type=file]");
-  var percentId = $(itemId + " .percent");
-  var progressId = $(itemId + " .progress");
-  var linkId = $(itemId + " .link");
-  var sqlLinkUrl = $(itemId + " .link").val();
-
-  //---------------------------
-  var file = null;
-  var fileUploadId = "";
-  // 分片总数
-  var total_blob_num;
-  // 进程队列
-  var courseQueue = [];
-  // 分片队列
-  var burstQueue = [];
-  // 进度队列
-  var progressQueue = [];
-
-  var courseTimer = 0;
-  var progressTimer = 0;
-
-  if (!fileId.files.length || !fileId.files[0].size) {
-    return;
-  }
-  var uploadBytes = window.crypto.getRandomValues(new Uint8Array(16));
-  for (var i = 0; i < uploadBytes.length; i++) {
-    fileUploadId += ('0' + uploadBytes[i].toString(16)).slice(-2);
-  }
-
-  // 验证文件格式
-  var check_ext = "";
-  $.ajax({
-    type: "POST",
-    url: route("admin.file.bigfile", {}, { query: { act: "ext" } }),
-    data: { check_filename: fileId.files[0]["name"], token: $("#dou-post-form input[name=token]").val() || "" },
-    dataType: "html",
-    async: false,
-    success: function (html) {
-      if (html) {
-        alert(html);
-      } else {
-        check_ext = true;
-      }
-    },
-  });
-
-  if (check_ext) {
-    // 执行上传操作
-    restartUpload();
-
-    var step = 1024 * 1024 * 1.8; // 分卷大小1.8M
-    file = fileId.files[0];
-    total_blob_num = Math.ceil(file.size / step);
-
-    var start = 0;
-    var end = start + step;
-    for (var blob_num = 1; blob_num <= total_blob_num; blob_num++) {
-      burstQueue.push({
-        id: blob_num,
-        start: start,
-        end: end,
-      });
-      start = end;
-      end = start + step;
-    }
-
-    // 启动上传队列
-    courseTimer = setInterval(sendFile, 10);
-    // 启动进程监控器
-    progressTimer = setInterval(progressChecker, 1000);
-
-    function restartUpload() {
-      clearInterval(courseTimer);
-      clearInterval(progressTimer);
-      burstQueue = [];
-      courseQueue = [];
-      progressQueue = [];
-
-      var progress = 0 + "%";
-      progressId.css("width", progress);
-      percentId.html(progress);
-    }
-
-    function progressChecker() {
-      var finishNum = progressQueue.length;
-      var progress = Math.min(100, (finishNum / total_blob_num) * 100).toFixed(0) + "%";
-      console.log("progress-----" + progress);
-      progressId.css("width", progress);
-      percentId.html(progress);
-      if (progressQueue.length === total_blob_num) {
-        clearInterval(progressTimer);
-        clearInterval(courseTimer);
-      }
-    }
-
-    // 发送文件
-    function sendFile() {
-      // 如果队列满负荷运载，则不再起队列
-      if (courseQueue.length >= 20) {
-        return;
-      }
-
-      // 如果分片已经被分配完了，终止定时器
-      if (burstQueue.length === 0) {
-        return;
-      }
-
-      // 否则加入进程列表
-      var burst = burstQueue.shift();
-      courseQueue.push(1);
-
-      var file_blob = file.slice(burst.start, burst.end);
-      var form_data = new FormData();
-      form_data.append("file", file_blob); // 创建name为file的文件域
-      form_data.append("blob_num", burst.id);
-      form_data.append("total_blob_num", total_blob_num);
-      form_data.append("file_md5_value", fileUploadId);
-      form_data.append("file_name", file.name);
-      form_data.append("sql_link_url", sqlLinkUrl);
-      form_data.append("token", $("#dou-post-form input[name=token]").val() || "");
-
-      var xhr = new XMLHttpRequest();
-      xhr.open("POST", route("admin.file.bigfile", {}, { query: { module: module, type: type, item_id: item_id, target: target, draft_token: draft_token } }), false);
-
-      var data;
-      try {
-        xhr.send(form_data);
-        if (xhr.status !== 200) {
-          throw new Error('upload');
-        }
-        data = JSON.parse(xhr.responseText);
-      } catch (error) {
-        restartUpload();
-        alert(lang('attachment_chunk_failed', '附件上传失败，请重试。'));
-        return;
-      }
-
-      if (data.wrong || (data.code !== 1 && data.code !== 2)) {
-        restartUpload();
-        alert(data.wrong || lang('attachment_chunk_failed', '附件上传失败，请重试。'));
-        return;
-      }
-      courseQueue.shift();
-      progressQueue.push(1);
-      if (data.code === 1) {
-        return;
-      }
-
-      // 如果是添加详情图片则插入到编辑器
-      if (type == "content") {
-        if (editor == "vditor") {
-          douEditor[target].insertValue(data.html);
-        } else {
-          douEditor[target].execCommand("insertHtml", data.html);
-        }
-      } else {
-        linkId.val(data.file_path);
-      }
-    }
-  }
-
-  // 每次执行后要清空文件域
-  fileId.value = "";
-}
-
-/**
- +----------------------------------------------------------
  * Tab 组件（Bootstrap data-api 风格）
  * 触发器标记 data-dou-toggle="tab"，目标用 href="#id" 或 data-dou-target="#id" 显式配对，
  * 容器标记 data-dou-tab，导航条 .tab-nav/.tab-pills，激活态落在 .nav-link，
@@ -2476,9 +2301,11 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         option =
           '<script id="' +
           popupEditorId +
-          '" name="value" type="text/plain" class="editor-class">' +
-          data.value +
-          '</script><script type="text/javascript">initEditor(\'' +
+          '" name="value" type="text/plain" class="editor-class"></script><textarea hidden id="' +
+          popupEditorId +
+          'Initial">' +
+          escapeHtml(data.value) +
+          '</textarea><script type="text/javascript">initEditor(\'' +
           popupEditorId +
           "', '200')</script>";
       }
@@ -2514,19 +2341,23 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         '"><span class="btn-file" data-file-pick>' +
         lang("file_insert_image") +
         '</span><span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span></div>' +
-        '<div id="' +
+        '<div class="editor-btn" data-file-type="content" data-file-target="' +
         popupEditorId +
-        'BigFile" class="editor-btn" onChange="fileBig(\'content\', \'' +
-        popupEditorId +
-        "', '" +
-        ctx.module +
-        "', '" +
-        ctx.itemId +
-        "', '" +
+        '" data-file-module="' +
+        escapeHtml(ctx.module) +
+        '" data-file-item-id="' +
+        escapeHtml(ctx.itemId) +
+        '" data-file-draft-token="' +
+        escapeHtml(ctx.draftToken || "") +
+        '" data-file-language-pack="' +
+        escapeHtml(ctx.languagePack || "") +
+        '" data-file-editor="' +
         cur_editor +
-        '\');"><input type="file" class="field"><span class="btn-file">' +
+        '" data-file-chunk-bytes="' +
+        window.dou_attachment_chunk_bytes +
+        '"><span class="btn-file" data-file-pick>' +
         lang("file_insert_media") +
-        '<em class="percent"></em></span></div>' +
+        '</span><span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span><ul data-file-role="errors"></ul></div>' +
         "</div></div>" +
         '<div class="editor-bar-right">' +
         '<span class="editor-text"><label><input name="content_remote_image_local" type="checkbox"> ' +
@@ -2719,6 +2550,9 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
       type: "POST",
       data: {},
       dataType: "json",
+      beforeSubmit: function () {
+        return !window.douFileUploader || window.douFileUploader.allowSubmit($form[0]);
+      },
       success: function (resp) {
         if (resp && resp.id) {
           $("#" + resp.id).addClass("cur");
@@ -3317,7 +3151,8 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
           "<script type=\"text/javascript\">initEditor('" + editorId + "')</script></div>";
       } else {
         editorHtml =
-          '<script id="' + editorId + '" type="text/plain" class="editor-class">' + editorValue + "</script>" +
+          '<script id="' + editorId + '" type="text/plain" class="editor-class"></script>' +
+          '<textarea hidden id="' + editorId + 'Initial">' + escapeHtml(editorValue) + "</textarea>" +
           "<script type=\"text/javascript\">initEditor('" + editorId + "', '200')</script>";
       }
       var editorToolbar =

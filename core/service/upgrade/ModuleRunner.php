@@ -111,18 +111,6 @@ class ModuleRunner
             }
         }
 
-        // 同版本只核对表结构，避免重复执行升级种子和历史迁移。
-        if ($installedVersion !== '' && $installedVersion === $moduleVersion) {
-            $repaired = $schema !== null && $this->ensureMetadataColumn($schema, $moduleId);
-            return array(
-                'status' => 'skipped',
-                'module' => $moduleId,
-                'from' => $installedVersion,
-                'to' => $moduleVersion,
-                'metadata_repaired' => $repaired,
-            );
-        }
-
         // 升级载荷由核心 SeedRunner 统一编排：resources/images -> resources/sql/upgrade.sql -> upgrade.php
         // （升级期的数据库改动不可回滚，故 upgrade.sql 只允许补齐/新增）
         if (!class_exists('Dou\\Core\\Service\\Extension\\SeedRunner')) {

@@ -736,7 +736,21 @@ class Xss
         // 改进的正则：正确处理引号内的 > 字符
         // 属性值模式："[^"]*"（双引号）|'[^']*'（单引号）|[^\s>]*（无引号）
         $pattern = '/<(\/?)([a-z][a-z0-9]*)((?:\s+(?:[a-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|' . "'[^']*'" . '|[^\s>]*))?|\s+))*)\s*(\/?)>/is';
-        return preg_replace_callback($pattern, array($this, 'processTagCallback'), $html);
+        if (!$this->config['safe']) {
+            return preg_replace_callback($pattern, array($this, 'processTagCallback'), $html);
+        }
+
+        $tags = preg_split($pattern, $html);
+        if ($tags === false || preg_match_all($pattern, $html, $matches, PREG_SET_ORDER) === false) {
+            return htmlspecialchars($html, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+
+        $filtered = str_replace('<', '&lt;', $tags[0]);
+        foreach ($matches as $index => $tag) {
+            $filtered .= $this->processTagCallback($tag) . str_replace('<', '&lt;', $tags[$index + 1]);
+        }
+
+        return $filtered;
     }
 
     /**

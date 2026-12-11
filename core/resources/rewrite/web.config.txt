@@ -4,18 +4,24 @@
     <system.webServer>
       <rewrite>
         <rules>
-          <!-- 安全拦截：运行时临时文件禁止访问，images 目录禁止执行脚本（含 x.php.jpg 变体） -->
-          <!-- 须置于 dead-end-php 之前，否则 .php 请求会先被放行 -->
-          <rule name="deny-runtime-tmp" stopProcessing="true">
-            <match url="^storage/tmp(/|$)" ignoreCase="true" />
+          <!-- 安全拦截（须置于 dead-end-php 之前） -->
+          <!-- 运行目录禁止直接访问；backup 目录供后台下载，不拦截 -->
+          <rule name="deny-runtime-storage" stopProcessing="true">
+            <match url="^storage/(state|tmp|log|cache|install|snapshot|files)(/|$)" ignoreCase="true" />
             <action type="CustomResponse" statusCode="403" statusReason="Forbidden" statusDescription="Forbidden" />
           </rule>
+          <!-- images 只允许静态资源，禁止执行脚本 -->
           <rule name="deny-images-script" stopProcessing="true">
             <match url="^images/.*\.(php[0-9]?|phtml|phar|pht|cgi|pl|py|asp|aspx|jsp|shtml)($|\.)" ignoreCase="true" />
             <action type="CustomResponse" statusCode="403" statusReason="Forbidden" statusDescription="Forbidden" />
           </rule>
+          <!-- 源码类文件禁止直接下载 -->
+          <rule name="deny-source-file" stopProcessing="true">
+            <match url="\.(bak|inc|lib|sh|tpl|lbi|dwt|pem)$" ignoreCase="true" />
+            <action type="CustomResponse" statusCode="403" statusReason="Forbidden" statusDescription="Forbidden" />
+          </rule>
 
-          <!-- 防循环：URL 已是 .php 结尾就终止，避免内部重写循环（文件不存在时 IIS 自然返回 404） -->
+          <!-- URL 已是 .php 结尾就终止，避免重写循环 -->
           <rule name="dead-end-php" stopProcessing="true">
             <match url="\.php$" ignoreCase="true" />
             <action type="None" />
@@ -27,7 +33,7 @@
             <action type="Rewrite" url="index.php" appendQueryString="true" />
           </rule>
 
-          <!-- API 入口（IsFile/IsDirectory negate 排除真实文件与真实目录） -->
+          <!-- API 入口（排除真实文件与目录） -->
           <rule name="api-route" stopProcessing="true">
             <match url="^api/(.+)$" ignoreCase="true" />
             <conditions>
@@ -41,8 +47,8 @@
             <action type="Rewrite" url="api/index.php" appendQueryString="true" />
           </rule>
 
-          <!-- 后台入口（IsFile/IsDirectory negate 排除 admin/view/css 等真实静态文件与真实目录） -->
-          <!-- admin/service 与物理目录同名，须优先路由，故 service 规则不判 IsDirectory -->
+          <!-- 后台入口（排除真实文件与目录） -->
+          <!-- admin/service 与物理目录同名，须优先路由 -->
           <rule name="admin-service-root" stopProcessing="true">
             <match url="^admin/service/?$" ignoreCase="true" />
             <action type="Rewrite" url="admin/index.php?route=service" appendQueryString="true" />
@@ -64,7 +70,7 @@
             <action type="Rewrite" url="admin/index.php" appendQueryString="true" />
           </rule>
 
-          <!-- 前台入口 -->
+          <!-- 前台入口（排除真实文件与目录） -->
           <rule name="front-route" stopProcessing="true">
             <match url="^(.+)$" ignoreCase="true" />
             <conditions>

@@ -29,7 +29,7 @@
      </div>
      <dt><a href="{$item.url}">{$item.title nofilter}</a></dt>
      <dd{if $item.image} class="have-img" {/if}><!-- {if $item.image} -->
-      <p class="img"><img src="{$item.image}"></p>
+      <p class="img"><img src="{$item.image}" alt="{$item.title|strip_tags}" loading="lazy"></p>
       <!-- {/if} -->
       <p class="desc">{$item.description|truncate:100:"..." nofilter}</p>
       </dd>

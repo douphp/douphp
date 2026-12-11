@@ -22,6 +22,7 @@ use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Service\Admin\AdminLogAction;
 use Dou\Core\Service\BaseService;
 use Dou\Core\Service\Snapshot\SnapshotRepository;
+use Dou\Core\Service\System\AdminDirRelocationService;
 use Dou\Core\Support\Arr;
 use Dou\Core\Support\FileHelper;
 use Dou\Core\Web\Http\Client;
@@ -108,12 +109,7 @@ class IndexService extends BaseService
         } catch (\Throwable $e) {
             // PHP 7+ 的 \Error 同样忽略
         }
-        // 兜底清理后台目录改名引导脚本残留（正常流程执行后自删，此处只兜底未跟随跳转的情况）
-        foreach ((array) glob(STORAGE_PATH . 'cache/tmp/admin_dir_relocate_*.php') as $relocateScript) {
-            if (is_file($relocateScript)) {
-                @unlink($relocateScript);
-            }
-        }
+        AdminDirRelocationService::removeExpired();
 
         $check_dirs = array(
             STORAGE_PATH . 'cache/template',
@@ -285,7 +281,11 @@ class IndexService extends BaseService
         if (!is_dir(dirname($cacheFile))) {
             @mkdir(dirname($cacheFile), 0777, true);
         }
-        $lock = @fopen($cacheFile . '.lock', 'c');
+        $lockDir = STORAGE_PATH . 'state/cloud/';
+        if (!is_dir($lockDir) && !@mkdir($lockDir, 0777, true) && !is_dir($lockDir)) {
+            return $state;
+        }
+        $lock = @fopen($lockDir . 'connect_check.lock', 'c');
         if (!$lock) {
             return $state;
         }
@@ -408,8 +408,7 @@ class IndexService extends BaseService
             }
         }
 
-        $showSnapshots = !Config::get('site.close_update', false)
-            && app(AdminGate::class)->canAccess((array) auth('admin')->user(), 'cloud', 'snapshot');
+        $showSnapshots = app(AdminGate::class)->canAccess((array) auth('admin')->user(), 'cloud', 'snapshot');
         if ($showSnapshots) {
             // 还原点：最近 3 个（跨 scope），用 manifest 估算大小，不递归扫描目录
             $snapshotUrl = route('admin.cloud.snapshot');

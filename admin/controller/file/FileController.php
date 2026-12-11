@@ -377,7 +377,7 @@ class FileController extends BaseController
         $itemId = (int) $request->integer('item_id', 0);
         $adminId = (int) auth('admin')->id();
         $token = (string) $request->post('draft_token', '');
-        if ($adminId <= 0 || !in_array($type, array('attach', 'single'), true)
+        if ($adminId <= 0 || !in_array($type, array('attach', 'single', 'content'), true)
             || ($type === 'single' && !in_array($module, SingleAttachmentService::MODULES, true))) {
             return $this->json(array('message' => lang('illegal')), 403);
         }
@@ -386,7 +386,7 @@ class FileController extends BaseController
             if ($type === 'single') {
                 app(SingleAttachmentService::class)->form($module, $itemId, $adminId, $token);
             } elseif (($itemId <= 0 && !preg_match('/^[a-f0-9]{32}$/D', $token))
-                || ($itemId > 0 && !DB::table($module)->where('id', $itemId)->value('id'))) {
+                || ($type === 'attach' && $itemId > 0 && !DB::table($module)->where('id', $itemId)->value('id'))) {
                 throw new DomainException(lang('illegal'));
             }
             $row = app(AttachmentChunkService::class)->receive($request, $module, $type, $itemId, $token, $adminId);
@@ -395,7 +395,7 @@ class FileController extends BaseController
             }
 
             return $this->json(array('state' => 'ready', 'number' => $row['number'],
-                'html' => (new AttachQuery())->renderItemHtml($row)));
+                'html' => $type === 'content' ? $this->renderContentMedia($row) : (new AttachQuery())->renderItemHtml($row)));
         } catch (DomainException $e) {
             return $this->json(array('message' => $e->getMessage()), 422);
         }
@@ -454,78 +454,23 @@ class FileController extends BaseController
     }
 
     /**
-     * @param Request $request
-     * @return \Dou\Core\Web\Http\Response
+     * 生成正文媒体节点，并保留附件编号供认领和清理。
+     *
+     * @param array $row 附件记录
+     * @return string 编辑器插入内容
      */
-    public function bigfile(Request $request)
+    private function renderContentMedia(array $row)
     {
-        $file_type = 'zip,rar,pdf,xls,xlsx,doc,docx,wmv,avi,mp4,flv,mp3';
-
-        if ($request->input('act') == 'ext') {
-            $check_fn = $request->input('check_filename', '');
-            $name = explode('.', $check_fn);
-            $img_count = count($name);
-            $img_type = $name[$img_count - 1];
-            if (stripos($file_type, $img_type) === false) {
-                return $this->response(lang('file_support') . $file_type . lang('file_support_no') . $img_type);
-            }
-
-            return $this->response('');
+        $number = htmlspecialchars((string) $row['number'], ENT_QUOTES, 'UTF-8');
+        $url = htmlspecialchars(attachment()->url($row['number']), ENT_QUOTES, 'UTF-8');
+        $extension = strtolower(pathinfo($row['file'], PATHINFO_EXTENSION));
+        if (in_array($extension, array('wmv', 'avi', 'mp4', 'flv'), true)) {
+            return '<video src="' . $url . '" controls data-file="' . $number . '"></video>';
+        }
+        if ($extension === 'mp3') {
+            return '<audio controls><source src="' . $url . '" type="audio/mpeg" data-file="' . $number . '" /></audio>';
         }
 
-        $module = $request->input('module', '');
-        $item_id = (int) $request->integer('item_id', 0);
-        if (!$this->canAccessModule($module, $item_id > 0 ? 'update' : 'store')) {
-            return $this->json(array('message' => lang('illegal')), 403);
-        }
-        Storage::build('images/' . $module . '/');
-        $draft_token = (string) $request->query('draft_token', '');
-        if ($item_id <= 0 && $draft_token === '') {
-            return $this->response('');
-        }
-        $type = $request->alpha('type');
-        // 与 box() 保持一致：前端组件名 attachment 归一为历史存储值 attach
-        if ($type === 'attachment') {
-            $type = 'attach';
-        }
-        if ($type === '' || $type === 'single') {
-            return $this->response('');
-        }
-        $target = $request->basicString('target');
-        if ($target === '') {
-            return $this->response('');
-        }
-        $file_md5_value = (string) $request->post('file_md5_value', '');
-        if (!preg_match("/^[A-Za-z0-9]+$/", $file_md5_value)) {
-            return $this->response('');
-        }
-        $file_field = 'file';
-
-        // 同一次上传的各片使用同一个名字，避免上传跨秒时分散为不同文件。
-        $custom_filename = hash('sha256', implode(':', array($module, $item_id, $target, $type, $draft_token,
-            (int) auth('admin')->id(), $file_md5_value)));
-        $uploaded = $request->file($file_field);
-        if (is_array($uploaded)) {
-            $uploaded = isset($uploaded[0]) ? $uploaded[0] : null;
-        }
-        $chunkInput = array(
-            'blob_num' => $request->post('blob_num', ''),
-            'total_blob_num' => $request->post('total_blob_num', ''),
-            'file_name' => $request->post('file_name', ''),
-            'sql_link_url' => $request->post('sql_link_url', ''),
-            'file' => $uploaded,
-        );
-        $useDraft = ($draft_token !== '' && $item_id <= 0);
-        if ($useDraft) {
-            $admin_id = (int) auth('admin')->id();
-            if ($admin_id <= 0) {
-                return $this->response('');
-            }
-            $data = attachment()->chunkedStoreDraft($module, 'admin', $admin_id, $draft_token, $file_field, $type, $custom_filename, $file_type, null, $chunkInput);
-        } else {
-            $data = attachment()->chunkedStore($module, $item_id, $file_field, $type, $custom_filename, $file_type, null, 'admin', (int) auth('admin')->id(), $chunkInput);
-        }
-
-        return $this->json($data);
+        return '<a class="btn" href="' . $url . '" target="_blank" rel="noopener" data-file="' . $number . '">' . lang('down') . '</a>';
     }
 }

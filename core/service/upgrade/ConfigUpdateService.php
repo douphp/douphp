@@ -26,6 +26,7 @@ if (!defined('IN_DOUCO')) {
  *     版本号刻意留到流程末尾写，半途失败时站点仍显示旧版本、可被检测与重试）
  *   - buildDbConfigVersionSql()：组装版本号回写 SQL
  *   - finalizeUpdateDate()：update_date 全流程权威写点（写后读回校验，失败即抛错）
+ *   - restoreModuleVersion()：module_version 账本回正（按安装状态剔除未安装模块，写后读回校验）
  *
  * 配置文件（config/*.php）的合并与落盘由 lib/ConfigMerge.php（Dou\Upgrade\Lib\ConfigMerge）统一负责
  * （云载荷 _update/action.php 与向导 UpgradeController 经 Runner 同源调用），本类不参与文件写入。
@@ -200,5 +201,44 @@ class ConfigUpdateService
         }
 
         return $newRaw;
+    }
+
+    /**
+     * 回正 module_version 账本（config 重建后的权威写点）。
+     *
+     * config.sql 的默认行由种子库全量导出，含 article / product / language / form 等模块版本；
+     * 旧站没有同名旧行可回灌时会凭空获得未安装模块的账本。本方法按升级前 boot 快照恢复，
+     * 并按安装状态剔除未安装模块（口径见 ModuleInstallDetector），快照缺失该行时置为空账本，
+     * 避免主系统升级替模块记账。
+     *
+     * @param array $bootSnapshot 升级启动时读取的 dou_config 全量快照（含真实 module_version）
+     * @param string $prefix 表前缀
+     * @return string 落库的 module_version 序列化串
+     * @throws \Exception 写后读回校验失败时抛出
+     */
+    public function restoreModuleVersion(array $bootSnapshot, $prefix)
+    {
+        $raw = isset($bootSnapshot['module_version']) ? (string) $bootSnapshot['module_version'] : '';
+        $map = ($raw !== '') ? @unserialize($raw) : array();
+        if (!is_array($map)) {
+            $map = array();
+        }
+
+        // 剔除未安装模块：历史升级可能把种子默认模块（如 language / form）写进账本，
+        // 按主表与安装凭据校准，避免账本替未安装模块记账。
+        $detector = new ModuleInstallDetector();
+        $map = $detector->filterMap($map);
+        $raw = serialize($map);
+
+        DB::query('UPDATE `' . $prefix . "config` SET `value` = '" . DB::escapeString($raw) . "' WHERE `name` = 'module_version'");
+
+        // 写后读回校验：SQL 失败 / 转义 / 列截断等任何静默失败都必须显式暴露。
+        $verifyRaw = (string) DB::getOne('SELECT `value` FROM `' . $prefix . "config` WHERE `name` = 'module_version'");
+        if ($verifyRaw !== $raw) {
+            throw new \Exception('module_version 账本回正写后校验失败，'
+                . '可能因 SQL 失败 / 转义 / 列截断导致账本未可靠落库，升级已中止，请修复后重试。');
+        }
+
+        return $raw;
     }
 }

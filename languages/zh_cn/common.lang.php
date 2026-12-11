@@ -266,6 +266,7 @@ $_LANG['verification_email_unavailable'] = '邮件服务暂不可用，请稍后
 $_LANG['verification_email_subject'] = '邮箱验证码';
 $_LANG['verification_code_label'] = '验证码';
 $_LANG['user_password_reset_received'] = '如果该联系方式已绑定账号，请查收验证码或重置邮件。';
+$_LANG['user_password_reset_mail_unavailable'] = '站点网址未正确配置，暂时无法通过邮件找回密码。';
 $_LANG['user_weixin_phone_failed'] = '微信手机号获取失败，请稍后重试。';
 $_LANG['user_weixin_login_failed'] = '微信登录暂不可用，请稍后重试。';
 $_LANG['user_weixin_phone_required'] = '未取得手机号授权，请重新授权后登录。';

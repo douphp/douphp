@@ -89,6 +89,8 @@ class FrontMessageResponder extends BaseService implements MessageResponderInter
             'page_title' => $pageTitle,
             'keywords' => Config::get('site.site_keywords', ''),
             'description' => Config::get('site.site_description', ''),
+            // 系统消息页无检索价值，不参与索引
+            'robots' => 'noindex,follow',
             'nav_top_list' => $this->nav->top(),
             'nav_middle_list' => $this->nav->middle(),
             'nav_bottom_list' => $this->nav->bottom(),

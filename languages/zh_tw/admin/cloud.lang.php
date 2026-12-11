@@ -148,11 +148,11 @@ $_LANG['cloud_update_next'] = '即將更新下一個模組';
 $_LANG['cloud_update_theme'] = '即將更新下一個模板';
 $_LANG['cloud_update_plugin'] = '即將更新下一個插件';
 $_LANG['cloud_close_update'] = '關閉升級提示';
-$_LANG['cloud_close_update_confirm'] = '關閉後將隱藏升級提醒、側欄更新角標與升級還原點入口，自動清理仍會執行，確定關閉嗎？';
+$_LANG['cloud_close_update_confirm'] = '關閉後將不再自動檢查更新，側欄不再顯示更新角標；系統更新頁面仍可正常訪問與查看更新，確定關閉嗎？';
 $_LANG['cloud_close_update_success'] = '已關閉升級提示';
 $_LANG['cloud_open_update'] = '開啟升級提示';
 $_LANG['cloud_open_update_success'] = '已開啟升級提示';
-$_LANG['cloud_update_closed_cue'] = '升級提示已關閉，升級還原點入口已隱藏，自動清理仍會執行。';
+$_LANG['cloud_update_closed_cue'] = '升級提示已關閉：系統不會自動檢查更新，側欄不顯示更新角標。';
 $_LANG['cloud_update_closed_manage_cue'] = '點擊標題旁「開啟升級提示」可恢復。';
 
 // 升級風險提示（更新主頁與離線升級頁的頁頭提示行共用）

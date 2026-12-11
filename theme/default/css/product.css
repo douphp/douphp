@@ -313,7 +313,7 @@
  font-size: 16px;
  border-bottom: 1px solid #CBD1D3;
 }
-#product .product-content ul {
+#product .product-content .product-body {
  padding: 15px 0;
  color: #666;
  line-height: 200%;
@@ -385,4 +385,37 @@
  color: #BBBBBB;
  font-size: 12px;
  font-style: normal;
+}
+/* product related downloads — 关联下载（标题 + 下载按钮） */
+#product .attach li.related-download {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 10px;
+}
+#product .attach li.related-download > a {
+ flex: 0 1 auto;
+ min-width: 0;
+}
+#product .attach li.related-download .action {
+ flex: 0 0 auto;
+}
+#product .attach li.related-download .btn-download {
+ display: inline-flex;
+ align-items: center;
+ gap: 6px;
+ padding: 0 12px;
+ border: 1px solid #19B4EA;
+ color: #19B4EA;
+ font-size: 12px;
+ line-height: 26px;
+ text-decoration: none;
+ transition: all .3s;
+}
+#product .attach li.related-download .btn-download:hover {
+ background-color: #19B4EA;
+ color: #FFFFFF;
+}
+#product .attach li.related-download .btn-download .bi {
+ color: inherit;
 }

@@ -41,6 +41,7 @@ $(function() {
  +----------------------------------------------------------
  */
 function initEditor(editorId, height = 200) {
+  var initial = document.getElementById(editorId + 'Initial');
   douEditor[editorId] = UE.getEditor(editorId, {
     autoHeightEnabled: false,
     initialFrameWidth: '100%',
@@ -50,6 +51,10 @@ function initEditor(editorId, height = 200) {
   // 监听就绪事件
   douEditor[editorId].addListener('ready', function() {
       this.setHeight(height);
+      if (initial) {
+          this.setContent(initial.value);
+          initial.parentNode.removeChild(initial);
+      }
   });
 }
 

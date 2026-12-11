@@ -3,18 +3,23 @@
 CacheClockRate 3600
 RepeatLimit 32
 
-# 安全拦截：运行时临时文件禁止访问，images 目录禁止执行脚本（含 x.php.jpg 变体）
-# 须置于防循环规则之前，否则 .php 请求会先被放行
-RewriteRule ^storage/tmp(/|$) - [F,L,I]
+# 安全拦截（须置于防循环规则之前）
+# 运行目录禁止直接访问；backup 目录供后台下载，不拦截
+RewriteRule ^storage/(state|tmp|log|cache|install|snapshot|files)(/|$) - [F,L,I]
+
+# images 只允许静态资源，禁止执行脚本
 RewriteRule ^images/.*\.(php[0-9]?|phtml|phar|pht|cgi|pl|py|asp|aspx|jsp|shtml)($|\.) - [F,L,I]
 
-# 防循环：URL 已是 .php 结尾就停止，避免内部重写循环
+# 源码类文件禁止直接下载
+RewriteRule ^.*\.(bak|inc|lib|sh|tpl|lbi|dwt|pem)$ - [F,L,I]
+
+# URL 已是 .php 结尾就停止，避免重写循环
 RewriteRule ^(.*\.php)$ $1 [L]
 
 # 静态入口文件
 RewriteRule ^index\.html$  /index.php [L]
 
-# API 入口（!-f/!-d 排除真实文件与真实目录）
+# API 入口
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^api/(.+)$ /api/index.php?route=$1 [L,QSA]
@@ -23,7 +28,7 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^api/?$    /api/index.php [L,QSA]
 
 # 后台入口
-# admin/service 与物理目录同名，须优先路由，故 service 规则不判 !-d
+# admin/service 与物理目录同名，须优先路由，故不判 !-d
 RewriteRule ^admin/service/?$ /admin/index.php?route=service [L,QSA]
 RewriteRule ^admin/service/(.+)$ /admin/index.php?route=service/$1 [L,QSA]
 RewriteCond %{REQUEST_FILENAME} !-f

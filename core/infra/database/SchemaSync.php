@@ -35,8 +35,10 @@ if (!defined('IN_DOUCO')) {
  * 关键时序约束（调用方必须遵守）：
  *   - 字段/表改名必须发生在标准同步（syncStandards）之前，否则旧列会被当作
  *     「标准外多余列」删除，数据丢失；
- *   - 标准外「向量列」（DATA_TYPE=vector）与引用向量列的索引不删除：VECTOR 为 AliSQL
- *     私有类型，标准文件无法表达维度，误删只能整表重新生成向量；
+ *   - 标准外多余列仅在 auto_drop_columns 开启时删除（默认关闭，未显式指定时读取
+ *     config.update_auto_drop_columns），关闭时一律保留；
+ *   - 标准外「向量列」（DATA_TYPE=vector）与引用向量列的索引在任何情况下都不删除：
+ *     VECTOR 为 AliSQL 私有类型，标准文件无法表达维度，误删只能整表重新生成向量；
  *   - 标准文件只作为结构标准来源，其 DROP TABLE / INSERT 等内容一律忽略。
  *
  * 比对归一化（防 MySQL 版本差异导致反复 ALTER 不收敛）：
@@ -56,6 +58,9 @@ class SchemaSync
 
     /** @var string 执行日志文件路径（空串不落盘） */
     private $logFile = '';
+
+    /** @var bool|null 是否删除标准外多余列；null 表示未指定，运行时读取 config 决定 */
+    private $autoDropColumns = null;
 
     /** @var bool 演练模式：只收集语句不执行（devtools check 用） */
     private $dryRun = false;
@@ -79,6 +84,8 @@ class SchemaSync
      * @param array $options 可选：
      *                       - standards : array，元素为「标准文件绝对路径」或 array('file' => 路径, 'create' => bool)。
      *                       缺省 create=false（仅对齐已存在的表，不补建）；
+     *                       - auto_drop_columns : bool，是否删除标准外多余列；
+     *                       未指定时读取 config.update_auto_drop_columns，缺省关闭；
      *                       - log_file  : string，日志落盘路径；
      *                       - dry_run   : bool，只收集不执行。
      */
@@ -98,6 +105,9 @@ class SchemaSync
         }
         if (!empty($options['log_file'])) {
             $this->logFile = (string) $options['log_file'];
+        }
+        if (array_key_exists('auto_drop_columns', $options)) {
+            $this->autoDropColumns = (bool) $options['auto_drop_columns'];
         }
         if (!empty($options['dry_run'])) {
             $this->dryRun = true;
@@ -1050,6 +1060,7 @@ class SchemaSync
             $this->log('迁移阶段已存在失败语句，跳过结构同步（先处理失败语句后重试）');
             return array('synced' => 0, 'created' => 0, 'skipped' => 0, 'failed' => count($this->errors), 'statements' => count($this->statements));
         }
+        $this->log('自动删列：' . ($this->resolveAutoDropColumns() ? '开启' : '关闭（保留标准外字段）'));
         $this->parseStandards();
         $stats = array('synced' => 0, 'created' => 0, 'skipped' => 0, 'failed' => 0);
         foreach ($this->models as $model) {
@@ -1066,6 +1077,28 @@ class SchemaSync
         $stats['statements'] = count($this->statements);
         $this->log('结构同步完成：对齐 ' . $stats['synced'] . ' 表，补建 ' . $stats['created'] . ' 表，跳过 ' . $stats['skipped'] . ' 表，语句 ' . $stats['statements'] . ' 条，失败 ' . $stats['failed'] . ' 条');
         return $stats;
+    }
+
+    /**
+     * 解析「是否删除标准外多余列」：显式指定优先，否则读取 config.update_auto_drop_columns。
+     *
+     * 配置行或 config 表不存在时按关闭处理，保证未升级的老站点不会被误删字段。
+     *
+     * @return bool
+     */
+    private function resolveAutoDropColumns()
+    {
+        if (!is_null($this->autoDropColumns)) {
+            return $this->autoDropColumns;
+        }
+
+        $enabled = false;
+        if (DB::tableExist('config')) {
+            $enabled = ((string) DB::table('config')->where('name', 'update_auto_drop_columns')->value('value') === '1');
+        }
+        $this->autoDropColumns = $enabled;
+
+        return $enabled;
     }
 
     /**
@@ -1120,12 +1153,17 @@ class SchemaSync
         $this->execAlterParts($actual, $indexOps['drop']);
         $columnOps = array();
 
-        // 4) 多余列删除（向量列例外：VECTOR 为 AliSQL 私有类型，标准文件无法表达维度，
-        //    删除后只能整表重新生成向量，故标准外向量列一律保留）
+        // 4) 多余列删除（仅在 auto_drop_columns 开启时执行；向量列例外：VECTOR 为 AliSQL
+        //    私有类型，标准文件无法表达维度，删除后只能整表重新生成向量，故标准外向量列一律保留）
+        $autoDropColumns = $this->resolveAutoDropColumns();
         foreach (array_keys($curColumns) as $colName) {
             if (!isset($stdColumns[$colName])) {
                 if ($this->isVectorColumn($curColumns[$colName])) {
                     $this->log('保留向量列（标准外，不删除）：' . $actual . '.' . $curColumns[$colName]['COLUMN_NAME']);
+                    continue;
+                }
+                if (!$autoDropColumns) {
+                    $this->log('保留标准外列（自动删列已关闭）：' . $actual . '.' . $curColumns[$colName]['COLUMN_NAME']);
                     continue;
                 }
                 $columnOps[] = 'DROP `' . $curColumns[$colName]['COLUMN_NAME'] . '`';
@@ -1264,7 +1302,15 @@ class SchemaSync
         if ($curPkNames !== null) {
             foreach ($curPkNames as $colName) {
                 if (!isset($stdColumnNames[$colName]) && isset($curColumns[$colName])) {
-                    $actions[] = 'DROP `' . $curColumns[$colName]['COLUMN_NAME'] . '`';
+                    if ($this->resolveAutoDropColumns()) {
+                        $actions[] = 'DROP `' . $curColumns[$colName]['COLUMN_NAME'] . '`';
+                        continue;
+                    }
+                    // 自动删列关闭：保留旧主键列与数据；自增属性必须去掉，避免与新自增列冲突（1075）
+                    if (stripos($curColumns[$colName]['EXTRA'], 'auto_increment') !== false) {
+                        $actions[] = 'MODIFY ' . str_ireplace(' AUTO_INCREMENT', '', $this->currentColumnDefinition($curColumns[$colName]));
+                    }
+                    $this->log('主键过渡保留旧主键列（自动删列已关闭）：' . $model['name'] . '.' . $curColumns[$colName]['COLUMN_NAME']);
                 }
             }
         }
@@ -1709,6 +1755,26 @@ class SchemaSync
         return $this->exec('ALTER TABLE ' . DB::tableName($table) . ' MODIFY '
             . $this->currentColumnDefinition($columns[$name])
             . ' AFTER `' . $columns[$after]['COLUMN_NAME'] . '`');
+    }
+
+    /**
+     * 显式删除列（幂等：表或列不存在时直接跳过）。
+     *
+     * 自动删列默认关闭后，字段退役由版本补丁显式调用本方法完成，遵循「删得明确」原则。
+     *
+     * @param string $table 裸表名
+     * @param string $column 列名
+     * @return bool 是否执行成功（列本就不存在视为成功）
+     */
+    public function dropColumn($table, $column)
+    {
+        if (!DB::tableExist($table) || !DB::fieldExist($table, $column)) {
+            return true;
+        }
+
+        $this->log('按迁移显式删列：' . $table . '.' . $column);
+
+        return $this->exec('ALTER TABLE ' . DB::tableName($table) . ' DROP `' . $column . '`');
     }
 
     /**

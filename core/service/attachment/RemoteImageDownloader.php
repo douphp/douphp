@@ -18,6 +18,7 @@ use Dou\Core\Filesystem\Disk;
 use Dou\Core\Infra\Image\ImageManager;
 use Dou\Core\Infra\Security\UrlGuard;
 use Dou\Core\Support\Str;
+use Dou\Core\Web\Http\Client;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -70,9 +71,6 @@ class RemoteImageDownloader
         if (!preg_match('/^https?:\/\/([^\s\/$.?#].[^\s]*)$/iu', $remoteUrl)) {
             return null;
         }
-        if (!self::isPublicUrl($remoteUrl)) {
-            return null;
-        }
 
         // 远程名仅作 dou_file.original_name 元数据；落盘扩展名一律由内容嗅探决定，
         // 不再从 URL basename / wx_fmt 参数推断（该支路曾把 x.php 原样落盘，可被 web 解析执行）。
@@ -97,33 +95,27 @@ class RemoteImageDownloader
         $data = false;
         $status = 0;
         for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
-            $ch = curl_init($currentUrl);
-            curl_setopt_array($ch, array(
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-                CURLOPT_TIMEOUT => self::REQUEST_TIMEOUT,
-                CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT,
-                CURLOPT_USERAGENT => 'Mozilla/5.0 Image Downloader',
-                CURLOPT_HEADER => false,
-                CURLOPT_MAXFILESIZE => $maxBytes,
-            ));
-            $body = curl_exec($ch);
-            $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $location = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-            $error = curl_error($ch);
-            if (PHP_VERSION_ID < 80000) {
-                curl_close($ch);
-            }
-
-            if ($body === false) {
-                error_log('Download failed: ' . $error);
+            $resolve = UrlGuard::resolvePublic($currentUrl);
+            if ($resolve === false) {
                 return null;
             }
 
+            $response = Client::request('GET', $currentUrl, array(), array('User-Agent: Mozilla/5.0 Image Downloader'), array(
+                'return_meta' => true,
+                'resolve' => $resolve,
+                'direct' => true,
+                'timeout' => self::REQUEST_TIMEOUT,
+                'connect_timeout' => self::CONNECT_TIMEOUT,
+                'max_bytes' => $maxBytes,
+            ));
+            if (!empty($response['errno']) || !empty($response['too_large'])) {
+                return null;
+            }
+
+            $status = (int) $response['http_code'];
+            $location = isset($response['redirect_url']) ? $response['redirect_url'] : '';
             if ($status >= 300 && $status < 400 && $location !== '') {
-                if (!preg_match('/^https?:\/\//i', $location) || !self::isPublicUrl($location)) {
+                if (!preg_match('/^https?:\/\//i', $location)) {
                     error_log('Download failed: redirect target rejected');
                     return null;
                 }
@@ -131,7 +123,7 @@ class RemoteImageDownloader
                 continue;
             }
 
-            $data = $body;
+            $data = $response['body'];
             break;
         }
 
@@ -223,20 +215,6 @@ class RemoteImageDownloader
         }
 
         return $base;
-    }
-
-    /**
-     * 判断 URL 的目标主机是否解析到公网地址。
-     *
-     * 仅放行 http/https + 标准端口，并要求主机名解析出的每个 A/AAAA 记录都落在公网段，
-     * 拦住指向内网服务与云元数据端点（169.254.169.254）的抓取请求。
-     *
-     * @param string $url
-     * @return bool
-     */
-    private static function isPublicUrl($url)
-    {
-        return UrlGuard::isPublicUrl($url);
     }
 
     /**

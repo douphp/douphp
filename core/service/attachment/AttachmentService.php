@@ -85,9 +85,6 @@ class AttachmentService
     /** @var ContentImageImporter */
     private $contentImporter;
 
-    /** @var ChunkedUploadHandler */
-    private $chunkedHandler;
-
     /** @var array number => array(module, uploaderType, uploaderId)：请求级主图占位登记 */
     private $reservedUploads = array();
 
@@ -108,7 +105,6 @@ class AttachmentService
         $this->attach = new AttachQuery();
         $downloader = new RemoteImageDownloader($images);
         $this->contentImporter = new ContentImageImporter($downloader, $this->repository);
-        $this->chunkedHandler = new ChunkedUploadHandler($this->repository);
     }
 
     // -----------------------------------------------------------------
@@ -655,63 +651,6 @@ class AttachmentService
         }
 
         return $finalName;
-    }
-
-    /**
-     * 大文件分块上传。
-     *
-     * @param mixed $module
-     * @param mixed $itemId
-     * @param string $fileField
-     * @param string $type
-     * @param string $customFilename
-     * @param string $allowFileType
-     * @param string|null $diskName
-     * @param string $uploaderKind 'admin' / 'user' / 'work'，owned 写入必填
-     * @param int $uploaderId 对应身份表主键
-     * @param array $chunkInput 分片入参：blob_num / total_blob_num / file_name / sql_link_url / file
-     * @return array
-     */
-    public function chunkedStore($module, $itemId, $fileField = 'file', $type = 'main', $customFilename = '', $allowFileType = 'zip,rar', $diskName = null, $uploaderKind = '', $uploaderId = 0, array $chunkInput = array())
-    {
-        $disk = $diskName !== null ? $this->storage->disk($diskName) : $this->resolveDisk($module, AttachmentUploadOptions::create());
-        $ownedCtx = array(
-            'uploader_type' => $this->resolveUploaderType($uploaderKind),
-            'uploader_id' => (int) $uploaderId,
-        );
-
-        return $this->chunkedHandler->handle($disk, $module, $itemId, $fileField, $type, $customFilename, $allowFileType, array(), $ownedCtx, $chunkInput);
-    }
-
-    /**
-     * 大文件分片上传草稿版：与 {@see chunkedStore()} 同语义，但以 draft 行写入 dou_file。
-     *
-     * 新建场景（item_id 缺失或为 0 + draft_token 非空）调用，业务表写入拿到真 id 后由
-     * claimByToken 一次性认领。
-     *
-     * @param string $module
-     * @param string $identityKind 'admin' / 'user' / 'work'
-     * @param int $identityId
-     * @param string $draftToken
-     * @param string $fileField
-     * @param string $type
-     * @param string $customFilename
-     * @param string $allowFileType
-     * @param string|null $diskName
-     * @param array $chunkInput 分片入参：blob_num / total_blob_num / file_name / sql_link_url / file
-     * @return array
-     */
-    public function chunkedStoreDraft($module, $identityKind, $identityId, $draftToken, $fileField = 'file', $type = 'main', $customFilename = '', $allowFileType = 'zip,rar', $diskName = null, array $chunkInput = array())
-    {
-        $disk = $diskName !== null ? $this->storage->disk($diskName) : $this->resolveDisk($module, AttachmentUploadOptions::create());
-        $uploaderType = $this->resolveUploaderType($identityKind);
-
-        return $this->chunkedHandler->handle($disk, $module, 0, $fileField, $type, $customFilename, $allowFileType, array(
-            'uploader_type' => $uploaderType,
-            'uploader_id' => (int) $identityId,
-            'draft_token' => (string) $draftToken,
-            'draft_expire_at' => time() + self::DRAFT_LIFETIME_SECONDS,
-        ), array(), $chunkInput);
     }
 
     // -----------------------------------------------------------------
@@ -1523,7 +1462,7 @@ class AttachmentService
         if ($type === 'main') {
             return 'image';
         }
-        if ($type === 'gallery') {
+        if ($type === 'gallery' || $type === 'content') {
             return '';
         }
 

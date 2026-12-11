@@ -1,27 +1,35 @@
-# DouPHP 伪静态规则：将以下规则合并到站点 server 块中（一般放在 PHP 配置段之前）。
-# 若已有 location /，请合并内容而不是重复添加，避免 nginx 报 duplicate location。
-# 注意：server 块须有包含 index.php 的 index 指令（如 index index.php index.html;），
-# 否则真实目录（如 doubak/）无法命中目录索引。
+# DouPHP 伪静态规则：合并到站点 server 块中。
+# 已有 location / 时合并内容，不要重复添加，避免 nginx 报 duplicate location。
+# server 块须有含 index.php 的 index 指令，否则真实目录无法命中目录索引。
 
-# 安全拦截：运行时临时文件禁止访问，images 目录禁止执行脚本（含 x.php.jpg 变体）
-# server 阶段直接返回 403，先于 location 匹配执行，与配置顺序无关
-if ($uri ~* ^/storage/tmp(/|$)) {
+# 运行目录禁止直接访问；backup 目录供后台下载，不拦截
+if ($uri ~* ^/storage/(state|tmp|log|cache|install|snapshot|files)(/|$)) {
     return 403;
 }
+
+# images 只允许静态资源，禁止执行脚本
 if ($uri ~* ^/images/.*\.(php[0-9]?|phtml|phar|pht|cgi|pl|py|asp|aspx|jsp|shtml)($|\.)) {
     return 403;
 }
 
+# 源码类文件禁止直接下载
+location ~* \.(bak|inc|lib|sh|tpl|lbi|dwt|pem)$ {
+    return 403;
+}
+
+# 透传 Authorization 头给 PHP，否则 API 鉴权取不到令牌
+fastcgi_param HTTP_AUTHORIZATION $http_authorization;
+
 location / {
-    # 真实目录缺尾斜杠时 301 补上，避免目录内相对路径资源错乱
+    # 真实目录缺尾斜杠时 301 补上，避免相对路径资源错乱
     if (-d $request_filename) {
         rewrite ^(.*[^/])$ $1/ permanent;
     }
-    # $uri/ 让真实目录走目录索引，而不是落进伪静态兜底
+    # $uri/ 让真实目录走目录索引
     try_files $uri $uri/ @rewrites;
 }
 
-# admin/service 与物理目录同名，须优先路由到后台入口（放在 location / 之后、@rewrites 兜底之前）
+# admin/service 与物理目录同名，须优先路由
 location = /admin/service {
     rewrite ^ /admin/index.php?route=service last;
 }
@@ -35,18 +43,18 @@ location @rewrites {
         return 404;
     }
 
-    # 静态入口
+    # 静态入口文件
     rewrite ^/index\.html$  /index.php last;
 
-    # API
+    # API 入口
     rewrite ^/api/(.+)$ /api/index.php?route=$1 last;
     rewrite ^/api/?$    /api/index.php last;
 
-    # 后台
+    # 后台入口
     rewrite ^/admin/(.+)$ /admin/index.php?route=$1 last;
     rewrite ^/admin/?$    /admin/index.php last;
 
-    # 前台
+    # 前台入口
     rewrite ^/(.+)$ /index.php?route=$1 last;
     rewrite ^/?$    /index.php last;
 

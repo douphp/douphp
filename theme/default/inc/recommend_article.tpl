@@ -8,7 +8,7 @@
      <!-- {foreach from=$recommend_article name=article_img item=article} --> 
      <!-- {if $article@first} -->
      <dl class="img scale">
-      <a href="{$article.url}"><!-- {if $article.image} --><img src="{$article.image}" /><!-- {else} --><em>NO IMAGE</em><!-- {/if} --></a>
+      <a href="{$article.url}"><!-- {if $article.image} --><img src="{$article.image}" alt="{$article.title}" loading="lazy" /><!-- {else} --><em>NO IMAGE</em><!-- {/if} --></a>
      </dl>
      <dl class="item">
       <dt><em>{$article.time.d}</em><b>{$article.time.y}-{$article.time.m}</b></dt>

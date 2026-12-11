@@ -144,6 +144,8 @@ class SearchController extends BaseController
         return array(
             'keywords' => $this->seo->keywords(),
             'description' => $this->seo->description(),
+            // 站内搜索结果为重复/薄内容，不参与索引
+            'robots' => 'noindex,follow',
             'nav_top_list' => $this->nav->top(),
             'nav_bottom_list' => $this->nav->bottom(),
         );

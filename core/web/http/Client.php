@@ -206,6 +206,7 @@ class Client
         $errno = curl_errno($ch);
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $contentType = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        $redirectUrl = $returnMeta ? (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL) : '';
         $downloadSize = (int) curl_getinfo($ch, CURLINFO_SIZE_DOWNLOAD);
         $contentLength = isset($options['stream_to']) ? (int) curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD) : 0;
         if ($streamFp !== null && is_resource($streamFp)) {
@@ -228,6 +229,7 @@ class Client
                 'errno' => $errno,
                 'error' => $error,
                 'content_type' => $contentType,
+                'redirect_url' => $redirectUrl,
                 'too_large' => $tooLarge,
             );
             if ($streamTo !== '') {

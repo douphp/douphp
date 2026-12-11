@@ -32,9 +32,19 @@
     <span class="btn-file" data-file-pick>{$lang.file_insert_image}</span>
     <span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span>
    </div>
-   <div id="{$name}BigFile" class="editor-btn" onChange="fileBig('content', '{$name}', '{$cur}', '{$item_id}', cur_editor, '{$draft_token}');">
-    <input type="file" class="field">
-    <span class="btn-file">{$lang.file_insert_media}<em class="percent"></em></span>
+   <div class="editor-btn"
+    data-file-type="content"
+    data-file-target="{$name}"
+    data-file-module="{$cur}"
+    data-file-item-id="{$item_id}"
+    data-file-draft-token="{$draft_token}"
+    {if $language_pack}data-file-language-pack="{$language_pack}"{/if}
+    data-file-editor="cur_editor"
+    data-file-chunk-bytes="{$attachment_chunk_bytes}"
+    data-file-extensions="{$upload_single_extensions}">
+    <span class="btn-file" data-file-pick>{$lang.file_insert_media}</span>
+    <span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span>
+    <ul data-file-role="errors"></ul>
    </div>
    <!-- {/if} -->
   </div>
@@ -54,15 +64,16 @@
   <div id="{$name}" class="editor-class"></div>
  </div>
  <!-- {if $input_name} -->
- <textarea id="{$name}Textarea" name="{$input_name}" style="display: none;">{$value nofilter}</textarea>
+ <textarea id="{$name}Textarea" name="{$input_name}" style="display: none;">{$value|escape}</textarea>
  <!-- {else} -->
- <textarea id="{$name}Textarea" name="{$name}" style="display: none;">{$value nofilter}</textarea>
+ <textarea id="{$name}Textarea" name="{$name}" style="display: none;">{$value|escape}</textarea>
  <!-- {/if} -->
  <!-- {else} -->
  <!-- {if $input_name} -->
- <script id="{$name}" name="{$input_name}" type="text/plain" class="editor-class">{$value nofilter}</script>
+ <script id="{$name}" name="{$input_name}" type="text/plain" class="editor-class"></script>
  <!-- {else} -->
- <script id="{$name}" name="{$name}" type="text/plain" class="editor-class">{$value nofilter}</script>
+ <script id="{$name}" name="{$name}" type="text/plain" class="editor-class"></script>
  <!-- {/if} -->
+ <textarea id="{$name}Initial" hidden>{$value|escape}</textarea>
  <!-- {/if} -->
 </div>

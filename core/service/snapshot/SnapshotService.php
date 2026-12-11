@@ -746,7 +746,10 @@ class SnapshotService
         if (@file_put_contents($tmp, json_encode($manifest), LOCK_EX) === false || !@rename($tmp, $dir . 'manifest.json')) {
             return $this->t('snapshot_error_manifest', '还原点清单写入失败');
         }
-        @chmod($dir . 'manifest.json', 0644);
+        // chmod 可能被 disable_functions 禁用，调用前需判断，禁用后跳过权限设置
+        if (function_exists('chmod')) {
+            @chmod($dir . 'manifest.json', 0644);
+        }
 
         // 无数据库分卷（theme / plugin 或表清单为空）时清掉空 db/ 目录：
         // manifest 的 db_files 已按实际文件生成，删除后还原链路不受影响

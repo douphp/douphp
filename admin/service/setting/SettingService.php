@@ -64,19 +64,6 @@ class SettingService extends BaseService
     }
 
     /**
-     * 站点域名为空或为 reset 时，将 config.domain 写成当前 ROOT_URL。
-     *
-     * @param mixed $domainRequest request 传入的 domain 标记（如 reset）
-     * @return void
-     */
-    public function syncDomainFromRoot($domainRequest)
-    {
-        if (!Config::get('site.domain', '') || $domainRequest === 'reset') {
-            Setting::updateConfigValue('domain', ROOT_URL);
-        }
-    }
-
-    /**
      * 设置主屏数据：Tab 清单、每组 getCfgList 结果、系统/客户自定义参数与语言列表等。
      *
      * @param mixed $douParam 非 null 时仅展示 developer Tab（开发者入口）
@@ -166,7 +153,7 @@ class SettingService extends BaseService
     {
         $data = $validated;
         if (isset($data['domain'])) {
-            $data['domain'] = $this->normalizeDomainValue($data['domain']);
+            $data['domain'] = rtrim(trim((string) $data['domain']), '/') . '/';
         }
 
         Setting::persistFromValidated($data);
@@ -184,31 +171,6 @@ class SettingService extends BaseService
             ROOT_PATH,
             isset($_SERVER['IIS_UrlRewriteModule'])
         );
-    }
-
-    /**
-     * 站点网址字段清洗。
-     *
-     * @param mixed $value
-     * @return string|null null 仅当入参为 null；其余返回字符串（可为空串）
-     */
-    public function normalizeDomainValue($value)
-    {
-        if ($value === null) {
-            return null;
-        }
-        $value = (string) $value;
-        if ($value === '') {
-            return '';
-        }
-        if (preg_match('/[\\\~@$%^&=+{};\'"<>]/', $value)) {
-            return '';
-        }
-        if (substr($value, -1) !== '/') {
-            $value .= '/';
-        }
-
-        return $value;
     }
 
     /**

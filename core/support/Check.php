@@ -306,6 +306,29 @@ class Check
     }
 
     /**
+     * 校验站点基址，允许端口和部署子目录。
+     *
+     * @param string $url 站点网址
+     * @return bool
+     */
+    public static function siteUrl($url)
+    {
+        if (!is_string($url) || $url === '' || preg_match('/[\x00-\x20\x7f]/', $url) || strpbrk($url, chr(92) . '<>' . chr(34) . chr(39)) !== false) {
+            return false;
+        }
+
+        $parts = parse_url($url);
+
+        return is_array($parts) && isset($parts['scheme'], $parts['host'])
+            && in_array(strtolower($parts['scheme']), array('http', 'https'), true)
+            && !isset($parts['user']) && !isset($parts['pass'])
+            && !isset($parts['query']) && !isset($parts['fragment'])
+            && (!isset($parts['port']) || $parts['port'] > 0)
+            && (preg_match('/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.?$/iD', $parts['host'])
+                || filter_var(trim($parts['host'], '[]'), FILTER_VALIDATE_IP) !== false);
+    }
+
+    /**
      * 是否为合法域名（含 http/https，IP 地址不通过）
      *
      * @param mixed $domain

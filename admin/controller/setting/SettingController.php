@@ -71,7 +71,6 @@ class SettingController extends BaseController
     {
         $douParam = $request->input('dou');
         $this->settingService->applyDeveloperToggle($douParam);
-        $this->settingService->syncDomainFromRoot($request->input('domain'));
 
         if (SYSTEM_SIGN === 'api') {
             lang_set('site_name', '小程序名称');
@@ -105,11 +104,14 @@ class SettingController extends BaseController
         } else {
             $pageActions = array();
             if (Config::get('site.developer', false)) {
-                $pageActions[] = array('href' => route('admin.setting', array(), array('query' => array('dou' => ''))), 'text' => lang('config_setting_developer'), 'style' => '');
+                $pageActions[] = array('href' => route('admin.setting', array(), array('query' => array('dou' => 'developer'))), 'text' => lang('config_setting_developer'), 'style' => '');
             }
             return $this->view('setting.htm', [
                 'ur_here' => lang('config_setting_system'),
                 'page_actions' => $pageActions,
+                'domain_candidate' => $request->input('domain') === 'reset'
+                    ? $request->scheme() . '://' . $request->host() . rtrim(dirname(dirname($request->server('SCRIPT_NAME', '/admin/index.php'))), '/') . '/'
+                    : '',
                 'rec' => 'default',
                 'light' => $smarty_light,
                 'config_list' => $data['config_list'],

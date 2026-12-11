@@ -18,7 +18,7 @@
  *     force=true 时带 force=1，跳过服务端 10 分钟节流强制刷新（升级完成后即时同步）。
  *   - apply(unum)：按计数直接更新 DOM，供 refresh 之外复用。
  *
- * 首页由 index.htm 在 DOM ready 后自动调用 refresh(false)；
+ * 首页由 index.htm 在未关闭升级提示时于 DOM ready 后自动调用 refresh(false)；
  * cloud/install 页由 cloud.js 在 finalize 后调用 refresh(true)。
  */
 (function ($) {

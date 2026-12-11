@@ -189,9 +189,11 @@
  {include file="inc/footer.tpl"}
 </div>
 <script type="text/javascript">
+<!-- {if !$site.close_update} -->
 {literal}
 $(function () { if (window.DouUpdateBadge) { window.DouUpdateBadge.refresh(false); } });
 {/literal}
+<!-- {/if} -->
 </script>
 </body>
 </html>

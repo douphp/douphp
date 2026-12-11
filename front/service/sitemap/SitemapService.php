@@ -30,7 +30,7 @@ if (!defined('IN_DOUCO')) {
 class SitemapService extends BaseService
 {
     /** @var string */
-    protected $header = "<\x3Fxml version=\"1.0\" encoding=\"UTF-8\"\x3F>\n\t<urlset xmlns=\"http://www.google.com/schemas/sitemap/0.84\">";
+    protected $header = "<\x3Fxml version=\"1.0\" encoding=\"UTF-8\"\x3F>\n\t<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
 
     /** @var string */
     protected $footer = "\t</urlset>";
@@ -158,7 +158,7 @@ class SitemapService extends BaseService
             // 内容列表
             foreach ($cls::listForExport() as $row) {
                 $item_array[] = array(
-                    "date" => $row['created_at'],
+                    "date" => $this->normalizeDate($row['created_at']),
                     "changefreq" => 'weekly',
                     "url" => $row['url']
                 );
@@ -166,5 +166,18 @@ class SitemapService extends BaseService
         }
 
         return $item_array;
+    }
+
+    /**
+     * 内容发布时间转为 W3C Datetime（sitemap lastmod 标准格式）。
+     *
+     * @param string $datetime 数据库 datetime 值
+     * @return string
+     */
+    protected function normalizeDate($datetime)
+    {
+        $time = strtotime((string) $datetime);
+
+        return $time ? date('c', $time) : $this->today;
     }
 }

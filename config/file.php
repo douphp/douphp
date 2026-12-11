@@ -64,7 +64,8 @@ return [
             'show' => ['driver' => 'local', 'root' => 'images/slide/'],
 
             // aigc 生成产物私有落盘（不对外直链，统一经 /aigc/file 鉴权输出）
-            'aigc_works' => ['driver' => 'local', 'root' => 'storage/aigc/'],
+            // 私有持久文件按「语义父目录 + 模块」归位，避免模块名直接占用 storage 顶层
+            'aigc_works' => ['driver' => 'local', 'root' => 'storage/files/aigc/'],
         ],
 
         // 通用附件上传策略（type=attach，落盘到 images/{module}/attach/）

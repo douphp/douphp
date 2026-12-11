@@ -191,6 +191,8 @@ class ArticleController extends BaseController
             'page_title' => $this->seo->pageTitle('article_category', $catId, $article['title']),
             'keywords' => $this->seo->keywords($article['keywords']),
             'description' => $this->seo->description($article['description']),
+            'og_type' => 'article',
+            'og_image' => $article['image'],
 
             // 导航栏
             'nav_middle_list' => $this->nav->middle(0, 'article_category', $catId, $parentId),

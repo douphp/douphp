@@ -151,6 +151,10 @@ class Runner
         //     若此后进程中断，下次升级读到的 boot 快照仍是真实账本，不会发生"重试污染"。
         $this->configUpdate->finalizeUpdateDate($ctx->siteConfig, $ctx->prefix, $ctx->newVersion);
 
+        // S6b module_version 账本回正：config 重建会灌入 config.sql 默认行（种子库已装模块），
+        //     旧站没有同名旧行可回灌时会凭空获得未安装模块的版本；按 boot 快照恢复，缺失则置空。
+        $this->configUpdate->restoreModuleVersion($ctx->siteConfig, $ctx->prefix);
+
         // S7 组装 upSql（回灌 + 版本号；update_date 已由 finalizeUpdateDate 接管）。
         //     版本号只在流程末尾写：半途失败时站点仍显示升级前的旧版本，避免"看起来已升级"（可检测、可重试）。
         $upSql = $restoreSql . $this->configUpdate->buildDbConfigVersionSql($ctx->prefix, $ctx->newVersion);
@@ -167,7 +171,7 @@ class Runner
         $upSql = $upSqlRef[0];
 
         // S9 标准结构同步：核心表（table.sql，缺失补建）。
-        //    必须晚于 PHP 补丁：字段/表改名先行保数据，本步最后对齐属性，标准外多余列在此删除。
+        //    必须晚于 PHP 补丁：字段/表改名先行保数据，本步最后对齐属性，标准外多余列按开关决定是否删除。
         //    article / product 等模块表归各自模块包的升级程序，系统升级不触碰。
         $schema->syncStandards();
         // 失败必须上报：静默通过会让站点在「表结构与模块代码不匹配」的状态下继续运行；
@@ -302,6 +306,8 @@ class Runner
                 array('file' => $this->schemaFile('config.sql'), 'create' => true),
             ),
             'log_file' => $logDir . 'schema_sync.log',
+            // 系统升级会先重建 config 表，标准文件未必已含开关行；以升级启动快照为准
+            'auto_drop_columns' => !empty($this->ctx->siteConfig['update_auto_drop_columns']),
         ));
     }
 

@@ -45,6 +45,7 @@ use Dou\Front\Model\Page\Page;
 use Dou\Front\Service\Nav\NavigationBuilder;
 use Dou\Front\Service\Seo\BreadcrumbBuilder;
 use Dou\Front\Service\Seo\SchemaService;
+use Dou\Front\Service\Seo\SeoResolver;
 
 if (!defined('IN_DOUCO')) {
     die('Hacking attempt');
@@ -269,7 +270,7 @@ class Init
         $container->instance(BreadcrumbBuilder::class, $breadcrumbBuilder);
         $container->instance(FrontMessageResponder::class, $messageResponder);
         $container->instance(\Dou\Core\Contract\MessageResponderInterface::class, $messageResponder);
-        $container->instance(\Dou\Front\Service\Seo\SeoResolver::class, new \Dou\Front\Service\Seo\SeoResolver());
+        $container->instance(SeoResolver::class, new SeoResolver());
         $container->instance(\Dou\Front\Service\Sort\ListSortOptionBuilder::class, new \Dou\Front\Service\Sort\ListSortOptionBuilder());
     }
 
@@ -579,6 +580,11 @@ class Init
         $engine->assign('route_action', '');
         // 全站 head 自定义代码默认值；详情页等控制器可再 assign 覆盖（如叠加 schema）
         $engine->assign('code_head', Config::get('site.code_head', ''));
+        // 全站 head 元信息默认值；详情页可按需覆盖 og_type / og_image / robots
+        $engine->assign('canonical', Container::getInstance()->make(SeoResolver::class)->canonical());
+        $engine->assign('og_type', 'website');
+        $engine->assign('og_image', '');
+        $engine->assign('robots', '');
         // common_header 购物车角标：未安装 order 模块或未登录为 0；与 order_cart 行数量汇总一致（角标用件数）
         $cartTotal = 0;
         if (Config::get('features.order', false)) {

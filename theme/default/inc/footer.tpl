@@ -20,7 +20,7 @@
    <!-- {/foreach} -->
    <div class="col-md-2">
     <!-- {if $site.weixin_img} -->
-    <div class="weixin"><img src="{$site.weixin_img}" /><p>{$site.weixin_name}</p></div>
+    <div class="weixin"><img src="{$site.weixin_img}" alt="{$site.weixin_name}" loading="lazy" /><p>{$site.weixin_name}</p></div>
     <!-- {/if} -->
    </div>
    <div class="col-md-2">
@@ -32,7 +32,7 @@
     </div>
    </div>
   </div>
-  <div class="copy-right">{$lang.copyright} {$lang.powered_by nofilter} <!-- {if $site.icp} --><a href="https://beian.miit.gov.cn/" target="_blank">{$site.icp}</a><!-- {/if} --><!-- {if $site.net_safe_record} --><a href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode={$site.net_safe_record_number}" class="net-safe-record" target="_blank"><img src="../images/icon_net_safe_record.png" />{$site.net_safe_record}</a><!-- {/if} --></div>
+  <div class="copy-right">{$lang.copyright} {$lang.powered_by nofilter} <!-- {if $site.icp} --><a href="https://beian.miit.gov.cn/" target="_blank">{$site.icp}</a><!-- {/if} --><!-- {if $site.net_safe_record} --><a href="http://www.beian.gov.cn/portal/registerSystemInfo?recordcode={$site.net_safe_record_number}" class="net-safe-record" target="_blank"><img src="../images/icon_net_safe_record.png" alt="{$site.net_safe_record}" loading="lazy" />{$site.net_safe_record}</a><!-- {/if} --></div>
   </div>
 </footer>
 <!-- {if $site.code} -->

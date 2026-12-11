@@ -148,7 +148,10 @@ class CompileCache
             }
             return $ok;
         }
-        @chmod($compilePath, 0644);
+        // chmod 常被 disable_functions 禁用，禁用后调用会直接致命错误，@ 无法抑制
+        if (function_exists('chmod')) {
+            @chmod($compilePath, 0644);
+        }
         self::$revisionCache[$compilePath] = $this->compileRevision;
 
         return true;

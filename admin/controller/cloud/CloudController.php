@@ -1130,7 +1130,8 @@ class CloudController extends BaseController
      * 输出 update_cue 提示，不留白。
      * 可更新数量仍由 `/connect` 独立维护：`refreshUpdateNumber` 落库的 `update_number`
      * 在下一次后台请求由 UpdateBadgeBuilder 输出到 `$unum`。
-     * 关闭升级（`site.close_update`）时跳过云端调用，也不输出提示（页头 page_cue 已说明）。
+     * 关闭升级（`site.close_update`）仅停止自动检查与角标提示：更新片段仍正常拉取展示，
+     * 只是不再刷新 `update_number`（页头 page_cue 说明当前处于关闭状态）。
      *
      * @return Response
      */
@@ -1142,13 +1143,11 @@ class CloudController extends BaseController
         $pageCue = '';
         $canManage = $this->canManageUpdateNotice();
 
-        if (!$closeUpdate) {
-            $pageActions[] = array(
-                'href' => route('admin.cloud.snapshot'),
-                'text' => lang('snapshot_page_title'),
-                'style' => '',
-            );
-        }
+        $pageActions[] = array(
+            'href' => route('admin.cloud.snapshot'),
+            'text' => lang('snapshot_page_title'),
+            'style' => '',
+        );
 
         // 升级提示开关属于页面的轻量附加动作，放在标题行子动作区
         if ($canManage) {
@@ -1164,7 +1163,9 @@ class CloudController extends BaseController
                     'href' => route('admin.cloud.close_update'),
                     'text' => lang('cloud_close_update'),
                     'post' => true,
-                    'confirm' => lang('cloud_close_update_confirm'),
+                    // 走 dou-modal 确认弹窗
+                    'modal_confirm' => lang('cloud_close_update_confirm'),
+                    'modal_title' => lang('cloud_close_update'),
                     'style' => '',
                 );
             }
@@ -1181,19 +1182,17 @@ class CloudController extends BaseController
         $localsystem = $this->cloud->localSystemPayload();
         $localsite = $this->cloud->localSitePayload();
 
-        $updateHtml = '';
-        $updateCue = '';
+        // 角标：/connect 独立，与更新片段互不影响；关闭升级时不显示角标，无需刷新计数
         if (!$closeUpdate) {
-            // 角标：/connect 独立，与更新片段互不影响
             $this->cloudService->refreshUpdateNumber($localsite, $localsystem, true);
+        }
 
-            // 云端一次下发整块片段（link + 版本信息条 + 四段列表）
-            $updateHtml = (string) $this->cloudService->fetchUpdateHtml($localsite, $localsystem, time());
-
-            if ($updateHtml === '') {
-                // 请求失败或返回空：正常情况不会出现，必须明确告知而不是留白
-                $updateCue = lang('cloud_connect_failed');
-            }
+        // 云端一次下发整块片段（link + 版本信息条 + 四段列表）；关闭升级时仍正常拉取展示
+        $updateHtml = (string) $this->cloudService->fetchUpdateHtml($localsite, $localsystem, time());
+        $updateCue = '';
+        if ($updateHtml === '') {
+            // 请求失败或返回空：正常情况不会出现，必须明确告知而不是留白
+            $updateCue = lang('cloud_connect_failed');
         }
 
         // 升级风险提示行固定输出（与离线升级页同源文案），不随是否存在可更新项变化，

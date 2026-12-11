@@ -3751,7 +3751,7 @@ class InstallService extends BaseService
         // 全新安装等无快照场景不显示，避免误导。
         $snapshotCreated = ($type === 'system' && ($mode === 'update' || $mode === 'patch'))
             || (in_array($type, array('module', 'theme', 'plugin'), true) && $mode === 'update');
-        if ($snapshotCreated && !Config::get('site.close_update', false)
+        if ($snapshotCreated
             && app(AdminGate::class)->canAccess((array) auth('admin')->user(), 'cloud', 'snapshot')) {
             $viewLabel = lang_has('cloud_finish_note_view') ? (string) lang('cloud_finish_note_view') : '查看还原点';
             $btnNote = '<a class="btn-secondary" href="' . Util::absolutizeEntryUrl(route('admin.cloud.snapshot')) . '">' . $viewLabel . '</a>';

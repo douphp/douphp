@@ -7,16 +7,14 @@
  </ul>
  <div class="menu-scroll">
   <ul>
-   <!-- {if $workspace.menu_permission.setting || ($workspace.menu_permission.cloud && !$site.close_update) || $workspace.menu_preinstall_setting.language || ($features.language && $workspace.menu_permission.language)} -->
-   <li class="{if $nav.sidebar.setting.is_active || $workspace.menu_preinstall_setting.language.is_active}cur {/if}has-sub" data-id="setting"><a href="{if $workspace.menu_permission.setting}{url link='admin.setting'}{elseif $workspace.menu_permission.cloud && !$site.close_update}{url link='admin.cloud.update'}{elseif $workspace.menu_preinstall_setting.language}{$workspace.menu_preinstall_setting.language.url}{else}{url link='admin.language'}{/if}"><i class="{$workspace.menu_icon_map.setting}"></i><em>{$lang.setting}<!-- {if $workspace.menu_permission.cloud && !$site.close_update && $unum.system} --><span class="badge"><span>{$unum.system}</span></span><!-- {/if} --></em></a>
+   <!-- {if $workspace.menu_permission.setting || $workspace.menu_permission.cloud || $workspace.menu_preinstall_setting.language || ($features.language && $workspace.menu_permission.language)} -->
+   <li class="{if $nav.sidebar.setting.is_active || $workspace.menu_preinstall_setting.language.is_active}cur {/if}has-sub" data-id="setting"><a href="{if $workspace.menu_permission.setting}{url link='admin.setting'}{elseif $workspace.menu_permission.cloud}{url link='admin.cloud.update'}{elseif $workspace.menu_preinstall_setting.language}{$workspace.menu_preinstall_setting.language.url}{else}{url link='admin.language'}{/if}"><i class="{$workspace.menu_icon_map.setting}"></i><em>{$lang.setting}<!-- {if $workspace.menu_permission.cloud && $unum.system} --><span class="badge"><span>{$unum.system}</span></span><!-- {/if} --></em></a>
     <ul class="sub-menu">
      <!-- {if $workspace.menu_permission.setting} -->
      <li data-child="setting"{if $nav.sidebar.setting.children.setting.is_active} class="cur"{/if}><a href="{url link='admin.setting'}"><em>{$lang.config_setting_system}</em></a></li>
      <!-- {/if} -->
      <!-- {if $workspace.menu_permission.cloud} -->
-     <!-- {if !$site.close_update} -->
      <li data-child="update"{if $nav.sidebar.setting.children.update.is_active} class="cur"{/if}><a href="{url link='admin.cloud.update'}"><em>{$lang.cloud_update}<!-- {if $unum.system} --><span class="badge"><span>{$unum.system}</span></span><!-- {/if} --></em></a></li>
-     <!-- {/if} -->
      <!-- {if !$pure_mode && $global_admin.action_list eq 'ALL'} -->
      <li data-child="cloud"{if $nav.sidebar.setting.children.cloud.is_active} class="cur"{/if}><a href="{url link='admin.cloud.account'}"><em>{$lang.cloud}</em></a></li>
      <!-- {/if} -->

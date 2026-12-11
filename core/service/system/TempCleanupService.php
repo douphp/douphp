@@ -98,6 +98,7 @@ class TempCleanupService
             $this->cleanDirectory('tmp/aigc', 'aigc', 86400, $now, $result);
             $this->cleanDirectory('tmp/attachment-upload', 'attachment', 86400, $now, $result);
             $this->cleanDirectory('tmp/aop/logs', 'log', 30 * 86400, $now, $result);
+            (new BackupRestoreWorkspace($this->storagePath))->purgeExpired($now, $result);
             foreach (array('throttle', 'open', 'geo') as $name) {
                 $dir = $stateDir . '/' . $name;
                 if ($this->isRealDirectory($dir)) {
@@ -197,8 +198,11 @@ class TempCleanupService
                 continue;
             }
             $file = $dir . '/' . $name;
-            if ($type === 'snapshot' && in_array($name, array('aop', 'aigc', 'attachment-upload'), true)
+            if ($type === 'snapshot' && in_array($name, array('aop', 'aigc', 'attachment-upload', 'backup-restore'), true)
                 && $this->isRealDirectory($file)) {
+                continue;
+            }
+            if ($type === 'snapshot' && AdminDirRelocationService::isTaskFile($name) && !is_link($file) && is_file($file)) {
                 continue;
             }
             $matched = false;

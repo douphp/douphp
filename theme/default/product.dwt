@@ -28,13 +28,13 @@
       <div class="product-img-info">
        <div class="product-img">
         <div class="gallery-top jqzoom">
-         <img class="popup-img" src="{$product.image}" data-zoom-image="{$product.image}" />
+         <img class="popup-img" src="{$product.image}" alt="{$product.title}" data-zoom-image="{$product.image}" />
         </div>
         <div class="gallery-thumbs">
          <ul class="thumb-list">
-          <li class="thumb-item active"><img src="{$product.image}" /></li>
+          <li class="thumb-item active"><img src="{$product.image}" alt="{$product.title}" /></li>
           <!-- {foreach from=$product.gallery_list name=gallery item=gallery} -->
-          <li class="thumb-item"><img src="{$gallery.file}" /></li>
+          <li class="thumb-item"><img src="{$gallery.file}" alt="{$product.title}" /></li>
           <!-- {/foreach} -->
          </ul>
         </div>
@@ -116,9 +116,7 @@
       </div>
       <div class="product-content">
        <h3>{$lang.product_content}</h3>
-       <ul>
-        {$product.content nofilter}
-       </ul>
+       <div class="product-body">{$product.content nofilter}</div>
       </div>
       <!-- {if $product.attach_list} -->
       <div class="attach">
@@ -135,7 +133,18 @@
        <h3><i class="bi bi-download" aria-hidden="true"></i>{$lang.product_related_downloads}</h3>
        <ul>
         <!-- {foreach from=$related_downloads item=related_download} -->
-        <li><a href="{$related_download.url|escape}"><span class="attach-name">{$related_download.title|escape}</span></a></li>
+        <li class="related-download">
+         <a href="{$related_download.url|escape}"><span class="attach-name">{$related_download.title|escape}</span></a>
+         <div class="action">
+          <!-- {if $related_download.download_link} -->
+          <a class="btn-download" href="{$related_download.download_link}" target="_blank" rel="nofollow noopener noreferrer">{$lang.download_btn}<i class="bi bi-download"></i></a>
+          <!-- {elseif $related_download.download_login_url} -->
+          <a class="btn-download" href="{$related_download.download_login_url}">{$related_download.download_access_message}<i class="bi bi-arrow-right"></i></a>
+          <!-- {else} -->
+          <a class="btn-download" href="{$related_download.url|escape}">{$lang.details}<i class="bi bi-arrow-right"></i></a>
+          <!-- {/if} -->
+         </div>
+        </li>
         <!-- {/foreach} -->
        </ul>
       </div>
@@ -152,9 +161,9 @@
  </div>
  <div class="mobile-image">
   <div class="close"><i class="bi bi-x-lg popup-img"></i></div>
-  <img src="{$product.image}" />
+  <img src="{$product.image}" alt="{$product.title}" />
   <!-- {foreach from=$product.gallery_list item=gallery} -->
-  <img src="{$gallery.file}" />
+  <img src="{$gallery.file}" alt="{$product.title}" />
   <!-- {/foreach} -->
  </div>
  <script>var url_favorites = "{url link='favorites.user.store'}";</script>

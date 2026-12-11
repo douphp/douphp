@@ -63,6 +63,9 @@ class ThemeService extends BaseService
      */
     public function buildThemeListData($site_theme, $theme_blocked)
     {
+        // 目录是「已安装」的唯一事实来源：用户手工删目录后，清除云端账本残留
+        $this->cloud->pruneMissingExtensionRecords('theme');
+
         $theme_enable = $this->parseThemeMeta($site_theme);
         $theme_array = FileHelper::getSubdirs(ROOT_PATH . 'theme/');
         $theme_list = array();
@@ -132,6 +135,8 @@ class ThemeService extends BaseService
      */
     public function buildThemeInstallData(array $getRequest)
     {
+        $this->cloud->pruneMissingExtensionRecords('theme');
+
         return array(
             'get' => urlencode(serialize($getRequest)),
             'localsite' => $this->cloud->localSitePayload('theme'),

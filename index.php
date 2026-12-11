@@ -19,15 +19,21 @@ use Dou\Core\Facade\Route;
 use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Foundation\Exception\RedirectException;
 use Dou\Core\Foundation\Exception\SiteDebugExceptionRenderer;
+use Dou\Core\Service\System\AdminDirRelocationService;
 use Dou\Core\Web\Http\ApiResponse;
 use Dou\Core\Web\Http\HttpResponseException;
 use Dou\Core\Web\Http\Response;
+
+$frontRequest = request();
+if ($frontRequest->query(AdminDirRelocationService::QUERY_KEY) !== null) {
+    AdminDirRelocationService::handle($frontRequest)->send();
+    exit;
+}
 
 Route::setDelegate(new \Dou\Front\Foundation\Routing\Router());
 
 // HTTP 边界路由预处理：剥语言前缀写入 Request（Init::boot 之前需要语言信息），
 // route 字符串仅经 Request 流转，业务层不直接读 $_GET/$_REQUEST 中的 route。
-$frontRequest = request();
 $frontRoute = \Dou\Front\Foundation\Routing\LangPrefixParser::parse(isset($_GET['route']) ? (string) $_GET['route'] : '');
 $frontRequest->setRouteLangSign($frontRoute['langSign']);
 $frontRequest->setRouteString($frontRoute['routeString']);

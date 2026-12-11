@@ -4,7 +4,7 @@
  <div class="swiper">
   <div class="swiper-wrapper">
    <!-- {foreach from=$show_list name=show_list item=show} -->
-   <div class="swiper-slide"><a href="{$show.link}" target="_blank" style="background-image:url({$show.image})"></a></div>
+   <div class="swiper-slide"><a href="{$show.link}" target="_blank" style="background-image:url({$show.image})"><span class="sr-only">{$show.name}</span></a></div>
    <!-- {/foreach} -->
   </div>
   <!-- 如果需要分页器 -->

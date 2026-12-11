@@ -208,7 +208,12 @@ class DouView implements TemplateRendererInterface, PrefilterContext
         if ($cache->needsRecompile($sourcePath, $compilePath)) {
             $source = file_get_contents($sourcePath);
             $compiled = $this->compileSource($resourceName, $source);
-            $cache->write($compilePath, $compiled);
+            if (!$cache->write($compilePath, $compiled)) {
+                throw new \RuntimeException(
+                    'DouView: failed to write compiled template cache ' . $compilePath
+                    . '; please make sure the template cache directory is writable.'
+                );
+            }
         }
 
         $ctx = $this->getContext();

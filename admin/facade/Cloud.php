@@ -98,6 +98,20 @@ class Cloud
     }
 
     /**
+     * 清理目录已不存在的扩展安装记录。
+     *
+     * 主题 / 插件目录被手工删除后，update_date 中的残留记录会让云端继续按
+     * 已安装 / 待更新处理；对应管理页打开时调用本方法完成自愈。
+     *
+     * @param string $type theme|plugin
+     * @return void
+     */
+    public function pruneMissingExtensionRecords($type)
+    {
+        $this->updateState->pruneMissingExtensionRecords($type);
+    }
+
+    /**
      * 卸载模块：按 installed 清单回滚已拷贝文件、DROP 表、重置 module.php / display / nav。
      *
      * 读取 `storage/install/records/{cloudId}.installed.php` 中的

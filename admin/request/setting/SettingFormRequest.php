@@ -18,6 +18,7 @@ use Dou\Admin\Model\Setting\Setting;
 use Dou\Admin\Service\Menu\AdminTabResolver;
 use Dou\Core\Domain\Currency\CurrencyCatalog;
 use Dou\Core\Foundation\Exception\DomainException;
+use Dou\Core\Support\Check;
 use Dou\Core\Web\Http\FormRequest;
 
 if (!defined('IN_DOUCO')) {
@@ -73,6 +74,11 @@ class SettingFormRequest extends FormRequest
             }
         }
 
+        if (isset($data['domain']) && (!is_string($data['domain']) || !Check::siteUrl(trim($data['domain'])))) {
+            $message = lang('config_domain_invalid');
+            throw new DomainException($message, route('admin.setting'), '', '', array('domain' => $message));
+        }
+
         return $data;
     }
 
@@ -101,6 +107,9 @@ class SettingFormRequest extends FormRequest
         // 仅当站点存在对应 config 行时校验，避免未升级站点保存设置被必填卡住
         $configNames = array_keys($model->fetchAllConfigFieldRules());
         $configTabs = $model->fetchConfigTabs();
+        if (SYSTEM_SIGN !== 'api' && $this->fieldInSubmittedTab($configTabs, 'domain', $tabRoute)) {
+            $rules['domain'] = 'required';
+        }
         if (in_array('currency_code', $configNames, true) && $this->fieldInSubmittedTab($configTabs, 'currency_code', $tabRoute)) {
             $rules['currency_code'] = 'required|regex:/^[A-Z]{3}$/';
         }

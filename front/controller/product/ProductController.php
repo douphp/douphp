@@ -184,6 +184,13 @@ class ProductController extends BaseController
 
         $coupon = Module::make('coupon');
         $downloadRelations = Module::make('download.download_relation');
+        $relatedDownloads = $downloadRelations ? $downloadRelations->downloadsForTarget('product', $id) : array();
+        if ($relatedDownloads) {
+            $downloadService = Module::make('download.download');
+            if ($downloadService) {
+                $relatedDownloads = $downloadService->buildRelatedDownloadData($relatedDownloads, 'front');
+            }
+        }
 
         $dataList = data()->query('product', $id);
 
@@ -205,6 +212,8 @@ class ProductController extends BaseController
             'page_title' => $this->seo->pageTitle('product_category', $catId, $product['title']),
             'keywords' => $this->seo->keywords($product['keywords']),
             'description' => $this->seo->description($product['description']),
+            'og_type' => 'product',
+            'og_image' => $product['image'],
 
             // 导航栏
             'nav_middle_list' => $this->nav->middle(0, 'product_category', $catId, $parentId),
@@ -223,7 +232,7 @@ class ProductController extends BaseController
             )) : array(),
             'product_category' => ProductCategory::tree($catId),
             'product' => $product,
-            'related_downloads' => $downloadRelations ? $downloadRelations->downloadsForTarget('product', $id) : array(),
+            'related_downloads' => $relatedDownloads,
             'related_product' => Product::related($catId, 4, (int) auth('front')->id(), (int) $id),
             'lift' => Product::lift($id, $catId),
             'column_name' => Product::categoryLabel($cateInfo),

@@ -20,6 +20,7 @@ use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Service\Attachment\AttachmentPolicy;
 use Dou\Core\Service\Attachment\AttachmentRules;
 use Dou\Core\Service\Attachment\AttachmentUploadOptions;
+use Dou\Core\Service\Attachment\LanguagePath;
 use Dou\Core\Service\System\TempCleanupService;
 use Dou\Core\Web\Http\Request;
 use Dou\Core\Web\Http\UploadedFile;
@@ -36,7 +37,7 @@ class AttachmentChunkService
     /** @var int 后台附件上限，兼容 32 位 PHP */
     const MAX_KB = 2097151;
 
-    /** @var string 三个单文件字段沿用的格式 */
+    /** @var string 单文件字段与正文媒体沿用的格式 */
     const SINGLE_EXTENSIONS = 'zip,rar,pdf,xls,xlsx,doc,docx,wmv,avi,mp4,flv,mp3';
 
     /**
@@ -80,7 +81,7 @@ class AttachmentChunkService
         $platformKb = max(1, min(self::MAX_KB, (int) Config::get('filesystems.admin_attach_max_kb', self::MAX_KB)));
         $requestedKb = $request->integer('max_size', 0);
         $maxKb = $requestedKb > 0 ? min($platformKb, $requestedKb) : $platformKb;
-        $baseline = $type === 'single' ? self::SINGLE_EXTENSIONS : AttachmentRules::baselineExtensions('attach');
+        $baseline = in_array($type, array('single', 'content'), true) ? self::SINGLE_EXTENSIONS : AttachmentRules::baselineExtensions('attach');
         $allow = $baseline;
         if (trim($extensions) !== '') {
             $allowed = array_map('trim', explode(',', strtolower($baseline)));
@@ -115,6 +116,10 @@ class AttachmentChunkService
             throw new DomainException(lang('attachment_chunk_failed'));
         }
         $scope = array($adminId, $module, $type, $itemId, $token, $upload, $name, $total, $partBytes);
+        $languagePack = $type === 'content' ? LanguagePath::normalize((string) $request->post('language_pack', '')) : '';
+        if ($languagePack !== '') {
+            $scope[] = $languagePack;
+        }
         // 自定义限制参与分片键，避免合并不同策略的请求，默认策略沿用已有分片键。
         if ($maxKb !== $platformKb || $allow !== $baseline) {
             $scope[] = $maxKb;
@@ -132,7 +137,7 @@ class AttachmentChunkService
 
         try {
             touch($base . '.lock');
-            $subdir = $type === 'single' ? 'single' : 'attach';
+            $subdir = $type;
             $draft = $type === 'single' || $itemId <= 0;
             $row = DB::table('file')->where('module', $module)->where('type', $type)
                 ->where('file', 'LIKE', '%/' . $subdir . '/' . $id . '.' . $ext)->find();
@@ -153,7 +158,8 @@ class AttachmentChunkService
 
             $file = $this->assemble($base, $name, $total, $parts);
             $options = AttachmentUploadOptions::create()->withDirectory($subdir)->withBasename($id)
-                ->withAllowExtensions($allow)->withUploadMaxKb($maxKb)->withUploader('admin', $adminId);
+                ->withAllowExtensions($allow)->withUploadMaxKb($maxKb)->withLanguagePack($languagePack)
+                ->withUploader('admin', $adminId);
             try {
                 $number = $draft
                     ? attachment()->storeDraft($module, $file, 'admin', $adminId, $token, $type, $options)
