@@ -10,7 +10,6 @@ DouPHP 采用「三端入口 + 共享核心 + 模块化」架构，内置会员�
 既可快速搭建企业官网，也能支撑复杂的在线业务系统。
 
 - **开发语言**：PHP 5.6 – 8.x
-- **开源协议**：MIT，可自由使用、修改、分发（含商业用途），详见 [LICENSE](LICENSE)
 
 ## 在线演示
 
@@ -97,13 +96,3 @@ douphp/
 - 新建一个模块 = 在三端按约定落地 controller / service / model / route / request + 语言包 + 模板，详见系统结构分析文档 §10
 - 后台模板为 `admin/view/<模块名>/*.htm`，前台模板为 `theme/<主题名>/<模块名>.dwt`
 - 编码规范：UTF-8 无 BOM、4 空格缩进、LF 换行，PHP 语法需兼容 5.6
-
-## 开源协议
-
-本项目基于 [MIT License](LICENSE) 开源发布。
-
-## 补充声明
-
-- 本项目名称 "DouPHP" 及官方 Logo 不在 MIT 授权范围内，未经授权不得用于衍生项目的名称与宣传
-- 项目内置的第三方组件（jQuery、Bootstrap Icons、WeUI 等）遵循其各自的原始授权协议
-
