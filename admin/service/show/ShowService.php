@@ -23,6 +23,7 @@ use Dou\Core\Service\Admin\AdminLogAction;
 use Dou\Core\Service\Attachment\AttachmentUploadOptions;
 use Dou\Core\Service\BaseService;
 use Dou\Core\Support\Arr;
+use Dou\Core\Support\Cue;
 use Dou\Core\Support\Num;
 use Dou\Core\Support\Slots;
 use Dou\Core\Web\Http\UploadedFile;
@@ -92,6 +93,16 @@ class ShowService extends BaseService
             'content_mode' => 'text',
             'sort' => 50,
         );
+    }
+
+    /**
+     * 分区文本调用提示：标签 HTML 由代码生成，语言包只保留句式（%s 占位）。
+     *
+     * @return string
+     */
+    public function buildSlotsCue()
+    {
+        return sprintf((string) lang('show_slots_cue'), Cue::copyTag('{$show.slots.' . lang('slots_key') . '}'));
     }
 
     /**

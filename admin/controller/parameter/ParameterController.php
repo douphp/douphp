@@ -89,7 +89,7 @@ class ParameterController extends BaseController
             'rec' => 'create',
             'group' => $defaultData['group'],
             'parameter' => $defaultData['parameter'],
-            'parameter_help' => lang('parameter_help'),
+            'parameter_help' => $defaultData['parameter_help'],
         ]);
     }
 

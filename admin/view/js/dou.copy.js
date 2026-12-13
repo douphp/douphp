@@ -3,6 +3,7 @@
  *
  * 声明式：
  *   <input type="text" class="input" readonly data-dou-copy />            // 复制自身 value
+ *   <em class="copy-tag" data-dou-copy>文本</em>                          // 属性留空：复制元素文本
  *   <a href="javascript:;" data-dou-copy="文本" data-dou-copy-tip="已复制">复制</a>
  * 编程式：
  *   dou.copy(text, anchor, function (ok) { ... });

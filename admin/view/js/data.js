@@ -3,7 +3,7 @@
  * 内容片段表单：调用标签随「唯一标记」实时联动
  *
  * 提示由服务端渲染（PC 主题为 {$data.code.field}，小程序模板为 {{data.code.field}}），
- * 打开页面即固定。这里监听 code 输入框，用同一套规则即时重写所有 .copytext 里的
+ * 打开页面即固定。这里监听 code 输入框，用同一套规则即时重写所有 .copy-tag 里的
  * data.<code> 段，避免提示与实际唯一标记不一致。
  *
  * 兼容 {$data.xxx.field} 与 {{data.xxx.field}} 两种写法，.name / .image / .text /
@@ -40,7 +40,7 @@
   }
 
   /**
-   * 同步所有提示节点；带 data-text 的节点同步复制文本，保证复制内容与显示一致
+   * 同步所有提示节点中的调用代码
    */
   function refresh() {
     var code = normalize($code.val());
@@ -48,17 +48,12 @@
       return;
     }
 
-    $(".dou-page .copytext").each(function () {
+    $(".dou-page .copy-tag").each(function () {
       var $el = $(this);
       var html = $el.html();
       var next = replaceCode(html, code);
       if (next !== html) {
         $el.html(next);
-      }
-
-      var dataText = $el.attr("data-text");
-      if (dataText) {
-        $el.attr("data-text", replaceCode(dataText, code));
       }
     });
   }

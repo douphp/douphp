@@ -1835,18 +1835,18 @@ select option.selected {
   vertical-align: middle;
 }
 
-/* Copytext */
-.copytext {
+/* Copy Tag */
+.copy-tag {
   cursor: pointer;
   display: inline-block;
   padding: 0 10px;
   border-radius: 10px;
   position: relative;
 }
-.cue .copytext {
+.cue .copy-tag {
   margin-left: -8px;
 }
-.copytext:hover {
+.copy-tag:hover {
   background-color: #ddd;
 }
 /* 13. Tab — 选项卡 */

@@ -486,7 +486,8 @@ $_LANG['parameter_value'] = '設定';
 $_LANG['parameter_cue'] = '提示訊息';
 $_LANG['parameter_lock'] = '系統鎖定的參數設定項，無法刪除！';
 $_LANG['parameter_delete'] = '刪除參數設定';
-$_LANG['parameter_help'] = '呼叫方式：PHP 中 $_PARAM[\'參數別名\']、模板中 <em class="copytext">{$param.參數別名}</em>';
+$_LANG['parameter_alias_sample'] = '參數別名';
+$_LANG['parameter_help'] = '呼叫方式：PHP 中 $_PARAM[\'%1$s\']、模板中 %2$s';
 
 // 導航欄
 $_LANG['nav'] = '自訂導航欄';
@@ -528,7 +529,7 @@ $_LANG['show_img'] = '幻燈圖片';
 $_LANG['show_link'] = '連結地址';
 $_LANG['show_text'] = '文字內容';
 $_LANG['show_slots'] = '分區文字';
-$_LANG['show_slots_cue'] = '前台呼叫標籤：<em class="copytext">{$show.slots.標識}</em>，標識需與上方分區文字中的標識一致';
+$_LANG['show_slots_cue'] = '前台呼叫標籤：%s，標識需與上方分區文字中的標識一致';
 $_LANG['show_edit'] = '編輯幻燈';
 $_LANG['show_delete'] = '刪除幻燈';
 $_LANG['show_add_succes'] = '新增幻燈成功';

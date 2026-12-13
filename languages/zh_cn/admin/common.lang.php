@@ -486,7 +486,8 @@ $_LANG['parameter_value'] = '设置';
 $_LANG['parameter_cue'] = '提示信息';
 $_LANG['parameter_lock'] = '系统锁定的参数设置项，无法删除！';
 $_LANG['parameter_delete'] = '删除参数设置';
-$_LANG['parameter_help'] = '调用方式：PHP中 $_PARAM[\'参数别名\']、模板中 <em class="copytext">{$param.参数别名}</em>';
+$_LANG['parameter_alias_sample'] = '参数别名';
+$_LANG['parameter_help'] = '调用方式：PHP中 $_PARAM[\'%1$s\']、模板中 %2$s';
 
 // 导航栏
 $_LANG['nav'] = '导航栏';
@@ -528,7 +529,7 @@ $_LANG['show_img'] = '幻灯图片';
 $_LANG['show_link'] = '链接地址';
 $_LANG['show_text'] = '文字内容';
 $_LANG['show_slots'] = '分区文本';
-$_LANG['show_slots_cue'] = '前台调用标签：<em class="copytext">{$show.slots.标识}</em>，标识需与上方分区文本中的标识一致';
+$_LANG['show_slots_cue'] = '前台调用标签：%s，标识需与上方分区文本中的标识一致';
 $_LANG['show_edit'] = '编辑幻灯';
 $_LANG['show_delete'] = '删除幻灯';
 $_LANG['show_add_succes'] = '添加幻灯成功';

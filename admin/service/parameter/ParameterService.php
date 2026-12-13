@@ -20,6 +20,7 @@ use Dou\Core\Foundation\Exception\DomainException;
 use Dou\Core\Service\Admin\AdminLogAction;
 use Dou\Core\Service\BaseService;
 use Dou\Core\Support\Check;
+use Dou\Core\Support\Cue;
 use Dou\Core\Support\Num;
 
 if (!defined('IN_DOUCO')) {
@@ -67,6 +68,7 @@ class ParameterService extends BaseService
                 'id' => '',
                 'value' => '',
             ),
+            'parameter_help' => $this->buildParameterHelp(''),
             'group' => $group,
         );
     }
@@ -90,12 +92,32 @@ class ParameterService extends BaseService
             return null;
         }
 
-        $parameterHelp = lang('parameter_help');
-        $help = preg_replace('/参数别名/Ums', $parameter['name'], $parameterHelp);
+        $help = $this->buildParameterHelp(isset($parameter['name']) ? $parameter['name'] : '');
 
         return array(
             'parameter' => $parameter,
             'parameter_help' => $help,
+        );
+    }
+
+    /**
+     * 参数调用提示：PHP / 模板两种示例，标签 HTML 由代码生成，语言包只保留句式
+     * （%1$s / %2$s 占位）。
+     *
+     * @param string $alias 参数别名，空则显示语言包占位词
+     * @return string
+     */
+    public function buildParameterHelp($alias = '')
+    {
+        $alias = (string) $alias;
+        if ($alias === '') {
+            $alias = (string) lang('parameter_alias_sample');
+        }
+
+        return sprintf(
+            (string) lang('parameter_help'),
+            $alias,
+            Cue::copyTag('{$param.' . $alias . '}')
         );
     }
 

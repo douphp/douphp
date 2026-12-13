@@ -45,25 +45,25 @@ $_LANG['data_banner'] = '橫幅廣告';
 // 小程式
 $_LANG['data_miniprogram'] = '小程式數據';
 
-// 備註
-$_LANG['data_class_cue'] = '設定為分組後，可以在當前片段下新增子片段，前台呼叫標籤：<em class="copytext">' . htmlspecialchars('<!-- {foreach from=$data.唯一標記.child item=item} -->{$item.name}<!-- {/foreach} -->', ENT_QUOTES | ENT_HTML5, 'UTF-8') . '</em>';
-$_LANG['data_name_cue'] = '前台呼叫標籤：<em class="copytext">{$data.唯一標記.name}</em>';
-$_LANG['data_code_cue'] = '唯一標記不能為空且只能使用小寫字母、數字、下底線，前台呼叫標籤為：<em class="copytext">{$data.唯一標記.code}</em>，建議手動輸入便於記憶的英文單字或拼音作為標記';
-$_LANG['data_image_cue'] = '前台呼叫標籤：<em class="copytext">{$data.唯一標記.image}</em>';
-$_LANG['data_text_cue'] = '前台呼叫標籤：<em class="copytext">{$data.唯一標記.text}</em>';
-$_LANG['data_slots_cue'] = '前台呼叫標籤：<em class="copytext">{$data.唯一標記.slots.標識}</em>，標識需與上方分區文字中的標識一致';
-$_LANG['data_link_cue'] = '前台呼叫標籤：<em class="copytext">{$data.唯一標記.link}</em>';
+// 備註（%s 為程式碼生成的呼叫標籤，見 \Dou\Core\Support\Cue::copyTag）
+$_LANG['data_class_cue'] = '設定為分組後，可以在當前片段下新增子片段，前台呼叫標籤：%s';
+$_LANG['data_name_cue'] = '前台呼叫標籤：%s';
+$_LANG['data_code_cue'] = '唯一標記不能為空且只能使用小寫字母、數字、下底線，前台呼叫標籤為：%s，建議手動輸入便於記憶的英文單字或拼音作為標記';
+$_LANG['data_image_cue'] = '前台呼叫標籤：%s';
+$_LANG['data_text_cue'] = '前台呼叫標籤：%s';
+$_LANG['data_slots_cue'] = '前台呼叫標籤：%s，標識需與上方分區文字中的標識一致';
+$_LANG['data_link_cue'] = '前台呼叫標籤：%s';
 
 // 小程式端備註（小程式模板不支援多語言，呼叫代碼為 WXML 寫法，資料來自 commonStore.data）
 $_LANG['data_miniprogram_template'] = '小程式範本';
 $_LANG['data_miniprogram_list'] = '小程式內容片段';
-$_LANG['data_mp_name_cue'] = '小程式呼叫代碼：<em class="copytext">{{data.唯一標記.name}}</em>';
-$_LANG['data_mp_code_cue'] = '唯一標記不能為空且只能使用小寫字母、數字、下底線，小程式呼叫代碼為：<em class="copytext">{{data.唯一標記.code}}</em>，建議手動輸入便於記憶的英文單字或拼音作為標記';
-$_LANG['data_mp_image_cue'] = '小程式呼叫代碼：<em class="copytext">{{data.唯一標記.image}}</em>';
-$_LANG['data_mp_text_cue'] = '小程式呼叫代碼：<em class="copytext">{{data.唯一標記.text}}</em>';
-$_LANG['data_mp_slots_cue'] = '小程式呼叫代碼：<em class="copytext">{{data.唯一標記.slots.標識}}</em>，標識需與上方分區文字中的標識一致';
-$_LANG['data_mp_link_cue'] = '小程式呼叫代碼：<em class="copytext">{{data.唯一標記.link}}</em>';
-$_LANG['data_mp_class_cue'] = '設定為分組後，可以在當前片段下新增子片段，小程式呼叫代碼（子項欄位用 item.xxx）：<em class="copytext">' . htmlspecialchars('<block wx:for="{{data.唯一標記.child}}" wx:key="code"> {{item.name}} </block>', ENT_QUOTES | ENT_HTML5, 'UTF-8') . '</em>';
+$_LANG['data_mp_name_cue'] = '小程式呼叫代碼：%s';
+$_LANG['data_mp_code_cue'] = '唯一標記不能為空且只能使用小寫字母、數字、下底線，小程式呼叫代碼為：%s，建議手動輸入便於記憶的英文單字或拼音作為標記';
+$_LANG['data_mp_image_cue'] = '小程式呼叫代碼：%s';
+$_LANG['data_mp_text_cue'] = '小程式呼叫代碼：%s';
+$_LANG['data_mp_slots_cue'] = '小程式呼叫代碼：%s，標識需與上方分區文字中的標識一致';
+$_LANG['data_mp_link_cue'] = '小程式呼叫代碼：%s';
+$_LANG['data_mp_class_cue'] = '設定為分組後，可以在當前片段下新增子片段，小程式呼叫代碼（子項欄位用 item.xxx）：%s';
 
 // 提示訊息
 $_LANG['data_add_succes'] = '新增內容片段成功';

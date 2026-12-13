@@ -154,7 +154,7 @@ class DataController extends BaseController
             'btn_lang' => $bundle['btn_lang'],
             'lang_drafts' => $bundle['lang_drafts'],
             'data' => $bundle['data'],
-            'lang' => $bundle['lang'],
+            'cue' => $bundle['cue'],
             'group' => $bundle['group'],
             'in_page' => $bundle['in_page'],
         ]);
@@ -217,7 +217,7 @@ class DataController extends BaseController
             'data' => $data,
             'btn_lang' => $bundle['btn_lang'],
             'lang_drafts' => $bundle['lang_drafts'],
-            'lang' => $bundle['lang'],
+            'cue' => $bundle['cue'],
             'group' => $bundle['group'],
             'in_page' => $bundle['in_page'],
         ]);

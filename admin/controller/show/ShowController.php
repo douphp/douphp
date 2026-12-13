@@ -64,6 +64,7 @@ class ShowController extends BaseController
             'btn_lang' => $langFormState['btn_lang'],
             'lang_drafts' => $langFormState['lang_drafts'],
             'show' => $this->showService->buildShowDefaultData(),
+            'show_slots_cue' => $this->showService->buildSlotsCue(),
             'id' => '',
         ]);
     }
@@ -125,6 +126,7 @@ class ShowController extends BaseController
             'show_list' => $listData['list'],
             'id' => $id,
             'show' => $show,
+            'show_slots_cue' => $this->showService->buildSlotsCue(),
             'btn_lang' => $langFormState['btn_lang'],
             'lang_drafts' => $langFormState['lang_drafts'],
         ]);

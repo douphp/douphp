@@ -25,6 +25,7 @@ use Dou\Core\Service\Attachment\AttachmentUploadOptions;
 use Dou\Core\Service\BaseService;
 use Dou\Core\Service\Data\DataTemplate;
 use Dou\Core\Support\Arr;
+use Dou\Core\Support\Cue;
 use Dou\Core\Support\Slots;
 use Dou\Core\Support\Str;
 use Dou\Core\Web\Http\UploadedFile;
@@ -346,7 +347,7 @@ class DataService extends BaseService
         $newCode = $parentCode ? $this->createChildCode($parentCode, $theme) : $this->createCode();
         // 小程序端记录：提示改用 WXML 调用代码（{{data.code.field}}），且不提供多语言入口
         $isMiniprogram = DataTemplate::isMiniprogramRecord($dataGroup);
-        $lang = $this->buildCueLang($newCode, $isMiniprogram);
+        $cue = $this->buildCues($newCode, $isMiniprogram);
         $languageForm = $isMiniprogram
             ? $this->emptyLanguageFormState()
             : $this->languageDraftService()->buildFormState('data', 0);
@@ -377,7 +378,7 @@ class DataService extends BaseService
             ),
             'btn_lang' => $languageForm['btn_lang'],
             'lang_drafts' => $languageForm['lang_drafts'],
-            'lang' => $lang,
+            'cue' => $cue,
             'group' => $dataGroup,
             'in_page' => !in_array($dataGroup, $noInPageList, true),
             'cur' => $this->moduleCur($dataGroup),
@@ -511,7 +512,7 @@ class DataService extends BaseService
             }
         }
 
-        $lang = $this->buildCueLang($data['code'], $isMiniprogram);
+        $cue = $this->buildCues($data['code'], $isMiniprogram);
         $languageForm = $isMiniprogram
             ? $this->emptyLanguageFormState()
             : $this->languageDraftService()->buildFormState('data', $id);
@@ -523,7 +524,7 @@ class DataService extends BaseService
                 'href' => $this->backUrl($data['data_group'], $data['data_item']),
             ),
             'data' => $data,
-            'lang' => $lang,
+            'cue' => $cue,
             'group' => $data['data_group'],
             'in_page' => !in_array($data['data_group'], $noInPageList, true),
             'cur' => $this->moduleCur($data['data_group']),
@@ -534,35 +535,43 @@ class DataService extends BaseService
 
     /**
      * 组装表单提示（cue）：按记录归属端选择 PC 模板标签或小程序 WXML 调用代码，
-     * 并把「唯一标记」占位替换为实际 code。
+     * 标签 HTML 由代码生成，语言包只保留句式（%s 占位）。
      *
-     * 简体占位为「唯一标记」、繁体为「唯一標記」，两者都替换，避免繁体后台提示不带 code。
-     * 小程序版 cue 缺失时（如英文语言包未收录）回落 PC 版，不报错。
+     * 小程序版 cue 缺失时（如语言包未收录）回落 PC 版，不报错。
      *
      * @param string $code          片段唯一标记
      * @param bool   $isMiniprogram 是否小程序端记录（data_group 为 miniprogram）
-     * @return array 语言包键值（data_*_cue 已替换）
+     * @return array 各字段提示 HTML（name / code / image / text / slots / link / class）
      */
-    private function buildCueLang($code, $isMiniprogram)
+    private function buildCues($code, $isMiniprogram)
     {
+        $code = (string) $code;
+        $slotKey = (string) lang('slots_key');
+        $prefix = $isMiniprogram ? '{{data.' : '{$data.';
+        $suffix = $isMiniprogram ? '}}' : '}';
+
+        $tags = array(
+            'name' => $prefix . $code . '.name' . $suffix,
+            'code' => $prefix . $code . '.code' . $suffix,
+            'image' => $prefix . $code . '.image' . $suffix,
+            'text' => $prefix . $code . '.text' . $suffix,
+            'slots' => $prefix . $code . '.slots.' . $slotKey . $suffix,
+            'link' => $prefix . $code . '.link' . $suffix,
+            'class' => $isMiniprogram
+                ? '<block wx:for="{{data.' . $code . '.child}}" wx:key="code"> {{item.name}} </block>'
+                : '<!-- {foreach from=$data.' . $code . '.child item=item} -->{$item.name}<!-- {/foreach} -->',
+        );
+
         $lang = lang_all();
-        $fields = array('name', 'code', 'image', 'text', 'slots', 'link', 'class');
-        foreach ($fields as $field) {
-            $key = 'data_' . $field . '_cue';
-            if ($isMiniprogram && isset($lang['data_mp_' . $field . '_cue'])) {
-                $key = 'data_mp_' . $field . '_cue';
-            }
-            if (!isset($lang[$key])) {
-                continue;
-            }
-            $lang['data_' . $field . '_cue'] = str_replace(
-                array('.唯一标记', '.唯一標記'),
-                '.' . (string) $code,
-                (string) $lang[$key]
-            );
+        $cues = array();
+        foreach ($tags as $field => $tag) {
+            $pcKey = 'data_' . $field . '_cue';
+            $mpKey = 'data_mp_' . $field . '_cue';
+            $key = $isMiniprogram && isset($lang[$mpKey]) ? $mpKey : $pcKey;
+            $cues[$field] = isset($lang[$key]) ? sprintf((string) $lang[$key], Cue::copyTag($tag)) : '';
         }
 
-        return $lang;
+        return $cues;
     }
 
     /**
