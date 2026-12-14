@@ -26,7 +26,7 @@ if (!defined('IN_DOUCO')) {
  *   - 后台控制器：{@see \Dou\Admin\Controller\BaseController::languageDraft()}
  *   - 内容服务：{@see \Dou\Admin\Service\Concerns\SavesLanguageDrafts::languageDraftService()}
  *
- * 字段清单依赖随模块删除的 LanguageDraftFields，故 buildFormState 只能给出空按钮与空草稿，
+ * 字段清单依赖随模块删除的 FieldRegistry，故 buildFormState 只能给出空按钮与空草稿，
  * 表单自然不渲染语言面板；begin 返回 null 让调用方的 commit / abort / purge 直接短路。
  */
 class NullLanguageDraftService
@@ -36,11 +36,11 @@ class NullLanguageDraftService
      *
      * @param string $module
      * @param int|string $itemId
-     * @return array {btn_lang: array, lang_drafts: array}
+     * @return array {lang_buttons: array, lang_drafts: array}
      */
     public function buildFormState($module, $itemId = 0)
     {
-        return array('btn_lang' => array(), 'lang_drafts' => array());
+        return array('lang_buttons' => array(), 'lang_drafts' => array());
     }
 
     /**

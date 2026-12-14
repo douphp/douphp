@@ -90,7 +90,7 @@ class PageController extends BaseController
 
         $bundle = $this->pageService->buildPageDefaultData();
 
-        $langFormState = $this->languageDraft()->buildFormState('page', '');
+        $fieldActions = $this->fieldActions('page', '');
         return $this->view('page.htm', [
             'ur_here' => lang('page_create'),
             'page_actions' => array(
@@ -104,8 +104,8 @@ class PageController extends BaseController
             'item_content' => $bundle['item_content'],
             'attach_list_html' => $this->pageService->buildPageAttachmentHtml(0),
             'metadata_form' => $this->metadataFormBuilder->build('page', '', 0),
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         ]);
     }
 
@@ -159,7 +159,7 @@ class PageController extends BaseController
         );
         $pageActions[] = array('href' => route('admin.page'), 'text' => lang('page_list'), 'style' => '');
 
-        $langFormState = $this->languageDraft()->buildFormState('page', $id);
+        $fieldActions = $this->fieldActions('page', $id);
         return $this->view('page.htm', [
             'ur_here' => lang('page_edit'),
             'page_actions' => $pageActions,
@@ -171,8 +171,8 @@ class PageController extends BaseController
             'page' => $page,
             'attach_list_html' => $this->pageService->buildPageAttachmentHtml($id),
             'metadata_form' => $this->metadataFormBuilder->build('page', isset($page['metadata']) ? $page['metadata'] : '', $id),
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
             'data_list' => $dataList,
         ]);
     }

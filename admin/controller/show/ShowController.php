@@ -55,14 +55,14 @@ class ShowController extends BaseController
 
         $listData = $this->showService->buildShowListData($type);
 
-        $langFormState = $this->languageDraft()->buildFormState('show', '');
+        $fieldActions = $this->fieldActions('show', '');
         return $this->view('show.htm', [
             'ur_here' => lang('show'),
             'page_cue' => '<p>' . lang('show_cue') . '</p>',
             'rec' => 'default',
             'show_list' => $listData['list'],
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
             'show' => $this->showService->buildShowDefaultData(),
             'show_slots_cue' => $this->showService->buildSlotsCue(),
             'id' => '',
@@ -118,7 +118,7 @@ class ShowController extends BaseController
 
         $listData = $this->showService->buildShowListData($type);
 
-        $langFormState = $this->languageDraft()->buildFormState('show', $id);
+        $fieldActions = $this->fieldActions('show', $id);
         return $this->view('show.htm', [
             'ur_here' => lang('show'),
             'page_cue' => '<p>' . lang('show_cue') . '</p>',
@@ -127,8 +127,8 @@ class ShowController extends BaseController
             'id' => $id,
             'show' => $show,
             'show_slots_cue' => $this->showService->buildSlotsCue(),
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         ]);
     }
 

@@ -42,7 +42,7 @@
        <div class="form-label">{$lang.page_name}</div>
        <div class="input-block">
         <input type="text" name="name" value="{$page.name}" size="40" class="input" />
-        <span class="action" data-field="name">{$btn_lang.name nofilter}</span>
+        <span class="action" data-field="name">{$btn_field.name nofilter}</span>
        </div>
       </div>
       <div class="form-item">
@@ -72,7 +72,7 @@
         <!-- 编辑器（所需变量：$cur、$item_id、$item_content） -->
         {include file="inc/editor.tpl" name="content" value="$item_content"}
         <!-- {/if} -->
-        <p class="action" data-field="content">{$btn_lang.content nofilter}</p>
+        <p class="action" data-field="content">{$btn_field.content nofilter}</p>
        </div>
       </div>
       <div class="form-item">
@@ -84,14 +84,14 @@
        <div class="form-label">{$lang.keywords}</div>
        <div class="input-block">
         <input type="text" name="keywords" value="{$page.keywords}" size="113" class="input" />
-        <span class="action" data-field="keywords">{$btn_lang.keywords nofilter}</span>
+        <span class="action" data-field="keywords">{$btn_field.keywords nofilter}</span>
        </div>
       </div>
       <div class="form-item">
        <div class="form-label">{$lang.description}</div>
        <div class="input-block">
         <textarea name="description" cols="115" rows="3" class="textarea">{$page.description}</textarea>
-        <p class="action" data-field="description">{$btn_lang.description nofilter}</p>
+        <p class="action" data-field="description">{$btn_field.description nofilter}</p>
        </div>
       </div>
       {include file="inc/metadata_fields.tpl" metadata_form=$metadata_form}

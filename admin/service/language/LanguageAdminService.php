@@ -82,7 +82,7 @@ class LanguageAdminService extends CoreLanguageService implements AdminLanguageC
         foreach ($fields as $field) {
             $btnLang[$field] = '';
             $desc = isset($targets[$field]) && is_array($targets[$field]) ? $targets[$field] : array();
-            $kind = isset($desc['kind']) ? (string) $desc['kind'] : $this->langFieldType($field);
+            $control = isset($desc['lang']) ? (string) $desc['lang'] : $this->langFieldType($field);
             $prefixedFieldKey = $module . '_' . $field;
             $title = !empty($labels[$field])
                 ? (string) $labels[$field]
@@ -118,11 +118,10 @@ class LanguageAdminService extends CoreLanguageService implements AdminLanguageC
                     }
 
                     $attrs = ' data-draft="1"'
-                        . ' data-draft-kind="' . $this->attr($kind) . '"'
+                        . ' data-draft-control="' . $this->attr($control) . '"'
                         . ' data-draft-target="' . $this->attr($target) . '"'
                         . ' data-draft-source="' . $this->attr($source) . '"'
-                        . ' data-trigger-id="' . $this->attr($triggerId) . '"'
-                        . ' data-field-type="' . $this->attr($kind) . '"';
+                        . ' data-trigger-id="' . $this->attr($triggerId) . '"';
                     if ($blankWhenMissing) {
                         // 无译文时弹框保持为空，由前端跳过主表单回退
                         $attrs .= ' data-draft-blank="1"';
@@ -176,7 +175,7 @@ class LanguageAdminService extends CoreLanguageService implements AdminLanguageC
                     $optionsAttr = !empty($desc['options'])
                         ? ' data-options="' . $this->attr(json_encode($desc['options'], JSON_UNESCAPED_UNICODE)) . '"'
                         : '';
-                    $btnLang[$field] .= '<a href="javascript:;"' . $class . ' data-dou-toggle="modal" data-dou-modal="lang" data-lang="' . $this->attr($pack) . '" data-module="' . $this->attr($module) . '" data-item-id="' . $this->attr($itemId) . '" data-field="' . $this->attr($field) . '" data-title="' . $this->attr($title) . '" data-token="' . $this->attr($token) . '" data-type="' . $this->attr($kind) . '"' . $optionsAttr . '>' . $this->attr($lang['name']) . '</a>';
+                    $btnLang[$field] .= '<a href="javascript:;"' . $class . ' data-dou-toggle="modal" data-dou-modal="lang" data-lang="' . $this->attr($pack) . '" data-module="' . $this->attr($module) . '" data-item-id="' . $this->attr($itemId) . '" data-field="' . $this->attr($field) . '" data-title="' . $this->attr($title) . '" data-token="' . $this->attr($token) . '" data-control="' . $this->attr($control) . '"' . $optionsAttr . '>' . $this->attr($lang['name']) . '</a>';
                 } else {
                     $btnLang[$field] .= '<a href="javascript:;" data-dou-toggle="modal" data-dou-modal="message" data-title="' . $this->attr($_LANG['language_cue_title']) . '" data-html="' . $this->attr($_LANG['language_cue_content']) . '">' . $this->attr($lang['name']) . '</a>';
                 }
@@ -224,16 +223,16 @@ class LanguageAdminService extends CoreLanguageService implements AdminLanguageC
      * 多语言弹窗控件类型：编辑器 / 上传 / 多行文本 / 单行文本。
      *
      * @param string $field
-     * @return string content|file|textarea|text
+     * @return string editor|image|textarea|text
      */
     private function langFieldType($field)
     {
         $field = is_scalar($field) ? (string) $field : '';
         if ($field === 'content' || strpos($field, 'content_') === 0) {
-            return 'content';
+            return 'editor';
         }
         if (in_array($field, array('image', 'file', 'show_img'), true)) {
-            return 'file';
+            return 'image';
         }
         if (in_array($field, array('description', 'show_text', 'text', 'answer', 'brief'), true)) {
             return 'textarea';

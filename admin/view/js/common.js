@@ -2211,7 +2211,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
     var itemId = $trigger.attr("data-item-id");
     var field = $trigger.attr("data-field");
     var token = $trigger.attr("data-token");
-    var type = $trigger.attr("data-type");
+    var type = $trigger.attr("data-control");
     var title = $trigger.attr("data-title") || "";
     var options = [];
     var rawOptions = $trigger.attr("data-options") || "";
@@ -2340,7 +2340,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         cur_editor +
         '"><span class="btn-file" data-file-pick>' +
         lang("file_insert_image") +
-        '</span><span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span></div>' +
+        '</span><span class="file-status" style="display:none"><img src="' + admin_url + 'view/images/loader.gif" alt="uploading"/></span></div>' +
         '<div class="editor-btn" data-file-type="content" data-file-target="' +
         popupEditorId +
         '" data-file-module="' +
@@ -2357,7 +2357,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         window.dou_attachment_chunk_bytes +
         '"><span class="btn-file" data-file-pick>' +
         lang("file_insert_media") +
-        '</span><span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span><ul data-file-role="errors"></ul></div>' +
+        '</span><span class="file-status" style="display:none"><img src="' + admin_url + 'view/images/loader.gif" alt="uploading"/></span><ul data-file-role="errors"></ul></div>' +
         "</div></div>" +
         '<div class="editor-bar-right">' +
         '<span class="editor-text"><label><input name="content_remote_image_local" type="checkbox"> ' +
@@ -2379,9 +2379,9 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         option +=
           '<a href="' +
           escapeHtml(data.value) +
-          '" target="_blank"><img class="icon" src="images/icon_yes.png"></a>';
+          '" target="_blank"><img class="icon" src="' + admin_url + 'view/images/icon_yes.png"></a>';
       } else {
-        option += '<img class="icon" src="images/icon_no.png">';
+        option += '<img class="icon" src="' + admin_url + 'view/images/icon_no.png">';
       }
     } else if (ctx.type === "select") {
       var selectedValue = data.value === null || typeof data.value === "undefined" ? "" : String(data.value);
@@ -2499,7 +2499,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   function bindLangFormClear($modal, $trigger) {
     $modal.find(".dou-modal-lang-clear").off("click.douModal").on("click.douModal", function (e) {
       e.preventDefault();
-      clearLangModalValue($modal, $trigger.attr("data-type"));
+      clearLangModalValue($modal, $trigger.attr("data-control"));
     });
   }
 
@@ -2706,7 +2706,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   }
 
   function draftReadValue($trigger) {
-    var kind = $trigger.attr("data-draft-kind") || "text";
+    var kind = $trigger.attr("data-draft-control") || "text";
     var target = $trigger.attr("data-draft-target") || "";
     var source = $trigger.attr("data-draft-source") || "";
     var override = draftHasOverride($trigger);
@@ -2854,7 +2854,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   }
 
   function draftWriteValue($trigger, value, $modal) {
-    var kind = $trigger.attr("data-draft-kind") || "text";
+    var kind = $trigger.attr("data-draft-control") || "text";
     var target = $trigger.attr("data-draft-target") || "";
     var override = draftHasOverride($trigger);
     var $scope = $trigger.closest("form");
@@ -2951,7 +2951,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   }
 
   function draftClearOverride($trigger, $modal) {
-    var kind = $trigger.attr("data-draft-kind") || "text";
+    var kind = $trigger.attr("data-draft-control") || "text";
     var target = $trigger.attr("data-draft-target") || "";
     var $scope = $trigger.closest("form");
 
@@ -3026,7 +3026,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   }
 
   function draftReadFormValue($modal, $trigger) {
-    var kind = $trigger.attr("data-draft-kind") || "text";
+    var kind = $trigger.attr("data-draft-control") || "text";
     var $form = $modal.find(".dou-modal-lang-form");
 
     if (kind === "editor") {
@@ -3128,7 +3128,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   }
 
   function buildDraftLangForm($trigger, initial) {
-    var kind = $trigger.attr("data-draft-kind") || "text";
+    var kind = $trigger.attr("data-draft-control") || "text";
     var source = $trigger.attr("data-draft-source") || "";
     var $scope = $trigger.closest("form");
     var blank = $trigger.attr("data-draft-blank") === "1" && !draftHasOverride($trigger);
@@ -3167,7 +3167,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
         ' data-file-editor="' + escapeHtml(editorKind) + '">' +
         '<span class="btn-file" data-file-pick>' +
         escapeHtml(typeof lang === "function" ? lang("file_insert_image") : "Insert image") +
-        '</span><span class="file-status" style="display:none"><img src="images/loader.gif" alt="uploading"/></span>' +
+        '</span><span class="file-status" style="display:none"><img src="' + admin_url + 'view/images/loader.gif" alt="uploading"/></span>' +
         "</div></div></div>";
       html = '<div id="' + editorId + 'Editor" class="editor">' + editorToolbar + editorHtml + "</div>";
       return (
@@ -3353,7 +3353,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
           }
           $modal.data("draft-number", resp.number).data("draft-file-changed", true).data("draft-url", resp.url || "");
           $modal.find('[name="draft_number"]').val(resp.number);
-          var kind = $trigger.attr("data-draft-kind") || "file";
+          var kind = $trigger.attr("data-draft-control") || "file";
           var preview = resp.url
             ? (kind === "image"
               ? '<img src="' + escapeHtml(resp.url) + '" alt="" />'
@@ -3382,7 +3382,7 @@ $(document).on("click", '[data-dou-toggle="radio"]', function (e) {
   function bindDraftLangSubmit($modal, $trigger) {
     $modal.find(".dou-modal-lang-submit").off("click.draftLang").on("click.draftLang", function (e) {
       e.preventDefault();
-      var kind = $trigger.attr("data-draft-kind") || "text";
+      var kind = $trigger.attr("data-draft-control") || "text";
       if ((kind === "image" || kind === "file") && $modal.data("draft-uploading")) {
         if (window.dou && window.dou.toast) {
           window.dou.toast.error(typeof lang === "function" ? lang("uploading", "图片上传中，请稍候") : "图片上传中，请稍候");

@@ -310,7 +310,7 @@ class DataService extends BaseService
      * @param string $parentCode     父条目 code（可选）
      * @param string $dataGroupInput 数据分组（无父级时）
      * @param string $dataItemInput  数据子项标识（无父级时）
-     * @return array ur_here、action_link、data、btn_lang、lang、group、in_page
+     * @return array ur_here、action_link、data、btn_field、lang、group、in_page
      */
     public function buildDataDefaultData($group, $parentCode, $dataGroupInput, $dataItemInput)
     {
@@ -348,9 +348,9 @@ class DataService extends BaseService
         // 小程序端记录：提示改用 WXML 调用代码（{{data.code.field}}），且不提供多语言入口
         $isMiniprogram = DataTemplate::isMiniprogramRecord($dataGroup);
         $cue = $this->buildCues($newCode, $isMiniprogram);
-        $languageForm = $isMiniprogram
-            ? $this->emptyLanguageFormState()
-            : $this->languageDraftService()->buildFormState('data', 0);
+        $fieldActions = $isMiniprogram
+            ? $this->emptyFieldActionState()
+            : app(\Dou\Admin\Service\Field\FieldActionService::class)->build('data', 0);
 
         return array(
             'ur_here' => lang('data_create'),
@@ -376,8 +376,8 @@ class DataService extends BaseService
                 'is_class' => '0',
                 'is_locked' => '0',
             ),
-            'btn_lang' => $languageForm['btn_lang'],
-            'lang_drafts' => $languageForm['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
             'cue' => $cue,
             'group' => $dataGroup,
             'in_page' => !in_array($dataGroup, $noInPageList, true),
@@ -513,9 +513,9 @@ class DataService extends BaseService
         }
 
         $cue = $this->buildCues($data['code'], $isMiniprogram);
-        $languageForm = $isMiniprogram
-            ? $this->emptyLanguageFormState()
-            : $this->languageDraftService()->buildFormState('data', $id);
+        $fieldActions = $isMiniprogram
+            ? $this->emptyFieldActionState()
+            : app(\Dou\Admin\Service\Field\FieldActionService::class)->build('data', $id);
 
         return array(
             'ur_here' => lang('data_edit'),
@@ -528,8 +528,8 @@ class DataService extends BaseService
             'group' => $data['data_group'],
             'in_page' => !in_array($data['data_group'], $noInPageList, true),
             'cur' => $this->moduleCur($data['data_group']),
-            'btn_lang' => $languageForm['btn_lang'],
-            'lang_drafts' => $languageForm['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         );
     }
 
@@ -579,12 +579,12 @@ class DataService extends BaseService
      *
      * 字段键保留为空串，避免模板未加条件判断时访问到不存在的键。
      *
-     * @return array {btn_lang: array, lang_drafts: array}
+     * @return array {btn_field: array, lang_drafts: array}
      */
-    private function emptyLanguageFormState()
+    private function emptyFieldActionState()
     {
         return array(
-            'btn_lang' => array(
+            'btn_field' => array(
                 'name' => '',
                 'code' => '',
                 'image' => '',

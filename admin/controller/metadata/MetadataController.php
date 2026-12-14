@@ -200,7 +200,7 @@ class MetadataController extends BaseController
             'type_options' => $data['type_options'],
             'type_label' => $data['type_label'],
             'is_edit' => $data['is_edit'],
-            'btn_lang' => isset($data['btn_lang']) ? $data['btn_lang'] : array(),
+            'btn_field' => isset($data['btn_field']) ? $data['btn_field'] : array(),
             'definition_lang_drafts' => isset($data['definition_lang_drafts']) ? $data['definition_lang_drafts'] : array(),
             'extensions_baseline' => isset($data['extensions_baseline']) ? $data['extensions_baseline'] : '',
             'page_cue' => $data['page_cue'],

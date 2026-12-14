@@ -72,6 +72,7 @@ class FormFieldController extends BaseController
         $fieldId = $request->integer('field_id', 0);
 
         return $this->view('form_field.htm', array(
+            'rec' => $fieldId > 0 ? 'edit' : 'create',
             'ur_here' => lang('form_field_list'),
             'page_cue' => preg_replace('/d%/Ums', $formInfo['name'], lang('form_field_list_cue')),
             'page_actions' => array(

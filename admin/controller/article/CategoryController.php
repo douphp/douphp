@@ -71,7 +71,7 @@ class CategoryController extends BaseController
      */
     public function create()
     {
-        $langFormState = $this->languageDraft()->buildFormState('article_category', '');
+        $fieldActions = $this->fieldActions('article_category', '');
         return $this->view('article_category.htm', [
             'ur_here' => lang('article_category_create'),
             'page_actions' => array(
@@ -80,8 +80,8 @@ class CategoryController extends BaseController
             'rec' => 'create',
             'article_category' => ArticleCategory::flat(),
             'cat_info' => $this->categoryService->buildCategoryDefaultData(),
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         ]);
     }
 
@@ -123,7 +123,7 @@ class CategoryController extends BaseController
             throw new DomainException(lang('illegal'), route('admin.article.category'));
         }
 
-        $langFormState = $this->languageDraft()->buildFormState('article_category', $catId);
+        $fieldActions = $this->fieldActions('article_category', $catId);
         return $this->view('article_category.htm', [
             'ur_here' => lang('article_category_edit'),
             'page_actions' => array(
@@ -132,8 +132,8 @@ class CategoryController extends BaseController
             'rec' => 'edit',
             'cat_info' => $catInfo,
             'article_category' => ArticleCategory::flat($catId),
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         ]);
     }
 

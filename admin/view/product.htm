@@ -128,7 +128,7 @@
        <div class="form-label">{$lang.product_title}</div>
        <div class="input-block">
         <input type="text" name="title" value="{$product.title}" size="80" class="input" />
-        <span class="action" data-field="title">{$btn_lang.title nofilter}</span>
+        <span class="action" data-field="title">{$btn_field.title nofilter}</span>
        </div>
       </div>
       <!-- {if $features.slug} -->
@@ -197,14 +197,14 @@
        <div class="input-block">
         <!-- 编辑器（所需变量：$item_content） -->
         {include file="inc/editor.tpl" name="content" value="$item_content"}
-        <p class="action" data-field="content">{$btn_lang.content nofilter}</p>
+        <p class="action" data-field="content">{$btn_field.content nofilter}</p>
        </div>
       </div>
       <div class="form-item">
        <div class="form-label">{$lang.thumb}</div>
        <div class="input-block">
         {include file="inc/file_image.tpl" name="image" value=$product.image file_number=$product.file_number crop_ratio=$setting.theme.product_img_crop}
-        <p class="action" data-field="image">{$btn_lang.image nofilter}</p>
+        <p class="action" data-field="image">{$btn_field.image nofilter}</p>
         <p class="cue">{$setting.theme.product_img_size}</p>
        </div>
       </div>
@@ -264,14 +264,14 @@
        <div class="form-label">{$lang.keywords}</div>
        <div class="input-block">
         <input type="text" name="keywords" value="{$product.keywords}" size="113" class="input" />
-        <span class="action" data-field="keywords">{$btn_lang.keywords nofilter}</span>
+        <span class="action" data-field="keywords">{$btn_field.keywords nofilter}</span>
        </div>
       </div>
       <div class="form-item">
        <div class="form-label">{$lang.description}</div>
        <div class="input-block">
         <textarea name="description" cols="115" rows="3" class="textarea">{$product.description}</textarea>
-        <p class="action" data-field="description">{$btn_lang.description nofilter}</p>
+        <p class="action" data-field="description">{$btn_field.description nofilter}</p>
        </div>
       </div>
       <div class="form-item">

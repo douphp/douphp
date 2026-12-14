@@ -70,7 +70,7 @@ class NavController extends BaseController
     {
         $defaultData = $this->navService->buildNavDefaultData();
         $listData = $this->navService->buildNavListData('middle');
-        $langFormState = $this->languageDraft()->buildFormState('nav', '');
+        $fieldActions = $this->fieldActions('nav', '');
         return $this->view('nav.htm', [
             'ur_here' => lang('nav'),
             'page_actions' => array(
@@ -80,8 +80,8 @@ class NavController extends BaseController
             'nav_info' => $defaultData['nav_info'],
             'catalog_list' => $this->navService->buildNavTargetList('', '', 'nav'),
             'nav_list' => $listData['nav_list'],
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         ]);
     }
 
@@ -119,7 +119,7 @@ class NavController extends BaseController
         }
 
         $listData = $this->navService->buildNavListData($navInfo['type'], (string) $id);
-        $langFormState = $this->languageDraft()->buildFormState('nav', $id);
+        $fieldActions = $this->fieldActions('nav', $id);
         return $this->view('nav.htm', [
             'ur_here' => lang('nav'),
             'page_actions' => array(
@@ -129,8 +129,8 @@ class NavController extends BaseController
             'catalog_list' => $this->navService->buildNavTargetList($navInfo['module'], $navInfo['guide'], 'nav'),
             'nav_list' => $listData['nav_list'],
             'nav_info' => $navInfo,
-            'btn_lang' => $langFormState['btn_lang'],
-            'lang_drafts' => $langFormState['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         ]);
     }
 

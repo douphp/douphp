@@ -128,7 +128,7 @@ class ProductController extends BaseController
         $userLevelOption = Module::make('user.user_level_option_builder');
 
         $dataList = data()->query('product', '0');
-        $languageForm = $this->languageDraft()->buildFormState('product', 0);
+        $fieldActions = $this->fieldActions('product', 0);
 
         return $this->view('product.htm', [
             'ur_here' => lang('product_create'),
@@ -143,8 +143,8 @@ class ProductController extends BaseController
             'product_category' => ProductCategory::flat(),
             'brand_list' => Config::get('features.brand', false) ? Brand::applyDefaultOrder()->get() : array(),
             'user_level_option' => $userLevelOption !== null ? $userLevelOption->options() : array(),
-            'btn_lang' => $languageForm['btn_lang'],
-            'lang_drafts' => $languageForm['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
             'metadata_form' => $this->metadataFormBuilder->build('product', '', 0),
             'attribute_box' => $this->buildAttributeBox('product', 0, 0, 'create'),
             'attribute_mode' => 'create',
@@ -193,7 +193,7 @@ class ProductController extends BaseController
         $dataList = data()->query('product', (string) $id);
 
         $userLevelOption = Module::make('user.user_level_option_builder');
-        $languageForm = $this->languageDraft()->buildFormState('product', $id);
+        $fieldActions = $this->fieldActions('product', $id);
 
         return $this->view('product.htm', [
             'ur_here' => lang('product_edit'),
@@ -208,8 +208,8 @@ class ProductController extends BaseController
             'product_category' => ProductCategory::flat(),
             'brand_list' => Config::get('features.brand', false) ? Brand::applyDefaultOrder()->get() : array(),
             'user_level_option' => $userLevelOption !== null ? $userLevelOption->options(null, unserialize($product['level_price'])) : array(),
-            'btn_lang' => $languageForm['btn_lang'],
-            'lang_drafts' => $languageForm['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
             'metadata_form' => $this->metadataFormBuilder->build('product', isset($product['metadata']) ? $product['metadata'] : '', $id),
             'attribute_box' => $this->buildAttributeBox('product', $product['category_id'], $id, 'edit'),
             'attribute_mode' => 'edit',

@@ -15,6 +15,7 @@
 
 namespace Dou\Admin\Service\Language;
 
+use Dou\Admin\Service\Field\FieldRegistry;
 use Dou\Core\Facade\DB;
 use Dou\Core\Foundation\Configuration\Config;
 use Dou\Core\Foundation\Exception\DomainException;
@@ -58,7 +59,7 @@ class LanguageDraftService extends BaseService
      *
      * @param string $module
      * @param int|string $itemId
-     * @return array {btn_lang: array, lang_drafts: array}
+     * @return array {lang_buttons: array, lang_drafts: array}
      */
     public function buildFormState($module, $itemId = 0)
     {
@@ -69,14 +70,14 @@ class LanguageDraftService extends BaseService
             return self::$stateCache[$cacheKey];
         }
 
-        $fields = LanguageDraftFields::fields($module);
+        $fields = FieldRegistry::fields($module);
         if (empty($fields) || !Config::get('features.language', false)) {
             $emptyButtons = array();
             foreach (array_keys($fields) as $emptyField) {
                 $emptyButtons[$emptyField] = '';
             }
 
-            return self::$stateCache[$cacheKey] = array('btn_lang' => $emptyButtons, 'lang_drafts' => array());
+            return self::$stateCache[$cacheKey] = array('lang_buttons' => $emptyButtons, 'lang_drafts' => array());
         }
 
         $this->cleanupDrafts($module);
@@ -94,12 +95,12 @@ class LanguageDraftService extends BaseService
                 continue;
             }
             $field = (string) $row['field'];
-            $kind = isset($fields[$field]) ? $fields[$field] : '';
-            if ($kind === '') {
+            $lang = isset($fields[$field]['lang']) ? $fields[$field]['lang'] : '';
+            if ($lang === '') {
                 continue;
             }
             $value = (string) $row['value'];
-            if ($kind === LanguageDraftFields::KIND_EDITOR) {
+            if ($lang === FieldRegistry::LANG_EDITOR) {
                 $value = $this->markdown->toHtml($value);
             }
             if (!isset($groups[$pack])) {
@@ -107,7 +108,7 @@ class LanguageDraftService extends BaseService
             }
             $groups[$pack]['fields'][] = array('field' => $field, 'value' => $value);
             $hasValue[$field][$pack] = true;
-            if ($kind === LanguageDraftFields::KIND_IMAGE) {
+            if ($lang === FieldRegistry::LANG_IMAGE) {
                 $previews[$field][$pack] = attachment()->url((string) $row['value']);
             }
         }
@@ -137,7 +138,7 @@ class LanguageDraftService extends BaseService
         ));
 
         return self::$stateCache[$cacheKey] = array(
-            'btn_lang' => is_array($buttons) ? $buttons : array(),
+            'lang_buttons' => is_array($buttons) ? $buttons : array(),
             'lang_drafts' => array_values($groups),
         );
     }
@@ -186,7 +187,7 @@ class LanguageDraftService extends BaseService
         $raw = isset($data['language_draft']) && is_array($data['language_draft'])
             ? $data['language_draft']
             : $this->requestDrafts();
-        $fields = LanguageDraftFields::fields($module);
+        $fields = FieldRegistry::fields($module);
         if (empty($raw) || empty($fields)) {
             return array();
         }
@@ -239,15 +240,15 @@ class LanguageDraftService extends BaseService
 
         foreach ($drafts as $pack => $values) {
             foreach ($values as $field => $value) {
-                $kind = LanguageDraftFields::kind($module, $field);
-                if ($kind === '') {
+                $lang = FieldRegistry::lang($module, $field);
+                if ($lang === '') {
                     continue;
                 }
                 $value = (string) $value;
                 $existing = $this->existingRow($module, $itemId, $pack, $field);
                 $old = $existing ? (string) $existing['value'] : '';
 
-                if ($kind === LanguageDraftFields::KIND_IMAGE) {
+                if ($lang === FieldRegistry::LANG_IMAGE) {
                     if ($value === $old) {
                         continue;
                     }
@@ -269,7 +270,7 @@ class LanguageDraftService extends BaseService
                     continue;
                 }
 
-                if ($kind === LanguageDraftFields::KIND_SLOTS) {
+                if ($lang === FieldRegistry::LANG_SLOTS) {
                     // 覆盖式翻译：只保留主表已存在的 key，丢弃空值，全空时存空串由 commit 删行
                     $defaultKeys = Slots::decode(isset($data['slots']) ? $data['slots'] : '');
                     $override = array();
@@ -316,19 +317,19 @@ class LanguageDraftService extends BaseService
 
         foreach ($plan['drafts'] as $pack => $values) {
             foreach ($values as $field => $value) {
-                $kind = LanguageDraftFields::kind($module, $field);
-                if ($kind === '') {
+                $lang = FieldRegistry::lang($module, $field);
+                if ($lang === '') {
                     continue;
                 }
                 $value = (string) $value;
-                if ($kind === LanguageDraftFields::KIND_EDITOR) {
+                if ($lang === FieldRegistry::LANG_EDITOR) {
                     $value = $this->markdown->toStore($value);
                 }
                 if ($value === '') {
                     $this->deleteRow($module, $itemId, $pack, $field);
                     continue;
                 }
-                $this->writeRow($module, $itemId, $pack, $field, $value, $this->typeOf($kind));
+                $this->writeRow($module, $itemId, $pack, $field, $value, $this->typeOf($lang));
             }
         }
 
@@ -422,7 +423,8 @@ class LanguageDraftService extends BaseService
     {
         $module = isset($data['module']) && Check::basicString($data['module']) ? (string) $data['module'] : '';
         $field = isset($data['slug']) && Check::basicString($data['slug']) ? (string) $data['slug'] : '';
-        if ($module === '' || $field === '' || !LanguageDraftFields::isImage($module, $field)) {
+        if ($module === '' || $field === ''
+            || FieldRegistry::lang($module, $field) !== FieldRegistry::LANG_IMAGE) {
             throw new DomainException(lang('illegal'));
         }
 
@@ -468,7 +470,7 @@ class LanguageDraftService extends BaseService
     {
         $module = isset($data['module']) && Check::basicString($data['module']) ? (string) $data['module'] : '';
         $number = isset($data['number']) && Check::fileNumber($data['number']) ? (string) $data['number'] : '';
-        if ($module === '' || $number === '' || !LanguageDraftFields::exists($module)) {
+        if ($module === '' || $number === '' || !FieldRegistry::exists($module)) {
             throw new DomainException(lang('illegal'));
         }
 
@@ -499,18 +501,22 @@ class LanguageDraftService extends BaseService
     private function buildTargets(array $fields)
     {
         $targets = array();
-        foreach ($fields as $field => $kind) {
+        foreach ($fields as $field => $spec) {
+            $lang = isset($spec['lang']) ? (string) $spec['lang'] : '';
+            $ai = isset($spec['ai']) ? (string) $spec['ai'] : '';
+            if ($lang === '') {
+                continue;
+            }
             $target = array(
-                'kind' => $kind,
+                'lang' => $lang,
                 'target' => 'language_draft[%s][' . $field . ']',
                 'source' => $field,
             );
-            if ($kind === LanguageDraftFields::KIND_IMAGE) {
+            if ($lang === FieldRegistry::LANG_IMAGE) {
                 $target['accept'] = 'image/*';
-            } elseif ($kind !== LanguageDraftFields::KIND_SLOTS) {
-                // 分区文本为 JSON map，不设 AI 整段字段，避免把 JSON 当普通文本翻译
+            } elseif ($ai !== '') {
                 $target['ai_field'] = $field;
-                $target['ai_type'] = $kind === LanguageDraftFields::KIND_EDITOR ? 'content' : $kind;
+                $target['ai_type'] = $ai;
             }
             $targets[$field] = $target;
         }
@@ -659,22 +665,22 @@ class LanguageDraftService extends BaseService
     }
 
     /**
-     * @param string $kind
+     * @param string $lang
      * @return string
      */
-    private function typeOf($kind)
+    private function typeOf($lang)
     {
-        if ($kind === LanguageDraftFields::KIND_EDITOR) {
+        if ($lang === FieldRegistry::LANG_EDITOR) {
             return 'content';
         }
-        if ($kind === LanguageDraftFields::KIND_IMAGE) {
+        if ($lang === FieldRegistry::LANG_IMAGE) {
             return 'image';
         }
-        if ($kind === LanguageDraftFields::KIND_SLOTS) {
+        if ($lang === FieldRegistry::LANG_SLOTS) {
             return 'json';
         }
 
-        return $kind === LanguageDraftFields::KIND_TEXTAREA ? 'textarea' : 'text';
+        return $lang === FieldRegistry::LANG_TEXTAREA ? 'textarea' : 'text';
     }
 
     /**

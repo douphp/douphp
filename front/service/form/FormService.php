@@ -162,7 +162,7 @@ class FormService extends BaseService
             'form_id' => $formId,
             'slug' => !empty($row['slug']) ? (string) $row['slug'] : 'form' . $formId,
             'name' => language()->langValue(isset($row['name']) ? $row['name'] : '', 'form', $formId, 'name'),
-            'content' => language()->langValue(isset($row['content']) ? $row['content'] : '', 'form', $formId, 'content'),
+            'content' => xss()->content(language()->langValue(isset($row['content']) ? $row['content'] : '', 'form', $formId, 'content')),
             'captcha' => !empty($row['captcha']) ? 1 : 0,
             'captcha_required' => Config::get('site.captcha', false) && !empty($row['captcha']),
             'require_login' => !empty($row['require_login']) ? 1 : 0,

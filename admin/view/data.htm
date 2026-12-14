@@ -38,7 +38,7 @@
           <div class="form-label">{$lang.data_name}</div>
           <div class="input-block">
            <input type="text" name="name" value="{$data.name}" size="40" class="input" />
-           <!-- {if $btn_lang.name} --><span class="action" data-field="name">{$btn_lang.name nofilter}</span><!-- {/if} -->
+           <!-- {if $btn_field.name} --><span class="action" data-field="name">{$btn_field.name nofilter}</span><!-- {/if} -->
            <p class="cue">{$cue.name nofilter}</p>
           </div>
          </div>
@@ -53,7 +53,7 @@
           <div class="form-label">{$lang.data_image}</div>
           <div class="input-block">
            {include file="inc/file_image.tpl" name="image" value=$data.image file_number=$data.file_number}
-           <!-- {if $btn_lang.image} --><p class="action" data-field="image">{$btn_lang.image nofilter}</p><!-- {/if} -->
+           <!-- {if $btn_field.image} --><p class="action" data-field="image">{$btn_field.image nofilter}</p><!-- {/if} -->
            <p class="cue">{$cue.image nofilter}</p>
           </div>
          </div>
@@ -69,7 +69,7 @@
             <div class="tab-pane" id="data-content-text">
              <div class="input-block">
               <textarea name="text" cols="92" rows="7" class="textarea-auto auto-textarea">{$data.text}</textarea>
-              <!-- {if $btn_lang.text} --><p class="action" data-field="text">{$btn_lang.text nofilter}</p><!-- {/if} -->
+              <!-- {if $btn_field.text} --><p class="action" data-field="text">{$btn_field.text nofilter}</p><!-- {/if} -->
               <p class="cue">{$cue.text nofilter}</p>
              </div>
             </div>
@@ -84,7 +84,7 @@
           <div class="form-label">{$lang.data_link}</div>
           <div class="input-block">
            <input type="text" name="link" value="{$data.link}" size="74" class="input" />
-           <!-- {if $btn_lang.link} --><span class="action" data-field="link">{$btn_lang.link nofilter}</span><!-- {/if} -->
+           <!-- {if $btn_field.link} --><span class="action" data-field="link">{$btn_field.link nofilter}</span><!-- {/if} -->
            <p class="cue">{$cue.link nofilter}</p>
           </div>
          </div>

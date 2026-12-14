@@ -58,10 +58,10 @@
      <!-- {else} -->
      <input type="text" name="{$metadata_field.input_name}" value="{$metadata_field.value|escape}" class="input"{if $metadata_field.inherit} disabled="disabled"{/if} />
      <!-- {/if} -->
-     <!-- {if $metadata_field.action_inline && $pane.is_default && $metadata_field.lang_buttons} --><span class="action metadata-action-inline" data-field="{$metadata_field.slug|escape}">{$metadata_field.lang_buttons nofilter}</span><!-- {/if} -->
+     <!-- {if $metadata_field.action_inline && $pane.is_default && $metadata_field.field_buttons} --><span class="action metadata-action-inline" data-field="{$metadata_field.slug|escape}">{$metadata_field.field_buttons nofilter}</span><!-- {/if} -->
     </div>
     <!-- {if $metadata_field.tip} --><p class="cue">{$metadata_field.tip|escape}</p><!-- {/if} -->
-    <!-- {if !$metadata_field.action_inline && $pane.is_default && $metadata_field.lang_buttons} --><p class="action" data-field="{$metadata_field.slug|escape}">{$metadata_field.lang_buttons nofilter}</p><!-- {/if} -->
+    <!-- {if !$metadata_field.action_inline && $pane.is_default && $metadata_field.field_buttons} --><p class="action" data-field="{$metadata_field.slug|escape}">{$metadata_field.field_buttons nofilter}</p><!-- {/if} -->
    </div>
   </div>
   <!-- {/foreach} -->

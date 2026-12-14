@@ -9,7 +9,7 @@
  *   cue    面板底部提示（已替换 code 的调用示例，可空）
  *   locked 片段锁定标记（data.is_locked）：key 只读灰度、禁止增删行
  *
- * 其余变量（$lang.slots_* / $btn_lang.slots）直接取自父级作用域
+ * 其余变量（$lang.slots_* / $btn_field.slots）直接取自父级作用域
  * 依赖：js/slots.js（增删行、标识归一、提交前校验、写回 content_mode）
  +----------------------------------------------------------
 -->
@@ -30,6 +30,6 @@
   </div>
   <!-- {/if} -->
  </div>
- <!-- {if $btn_lang.slots} --><p class="action" data-field="slots">{$btn_lang.slots nofilter}</p><!-- {/if} -->
+ <!-- {if $btn_field.slots} --><p class="action" data-field="slots">{$btn_field.slots nofilter}</p><!-- {/if} -->
  <!-- {if $cue} --><p class="cue">{$cue nofilter}</p><!-- {/if} -->
 </div>

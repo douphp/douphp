@@ -100,9 +100,8 @@ class MetadataFormBuilder extends BaseService
         $langButtons = $this->buildFieldLangButtons($module, (int) $itemId, $schema, $panes, $defaultLang, $store, $translations);
         if (!empty($panes[0]['fields'])) {
             foreach ($panes[0]['fields'] as $index => $field) {
-                $panes[0]['fields'][$index]['lang_buttons'] = isset($langButtons[$field['slug']])
-                    ? $langButtons[$field['slug']]
-                    : '';
+                $buttons = isset($langButtons[$field['slug']]) ? $langButtons[$field['slug']] : '';
+                $panes[0]['fields'][$index]['field_buttons'] = $buttons . $this->buildFieldAiButton($field, $defaultLang);
             }
         }
 
@@ -114,6 +113,40 @@ class MetadataFormBuilder extends BaseService
             'panes' => $panes,
             'show_tabs' => false,
         );
+    }
+
+    /**
+     * 元数据字段旁 AI 触发钮：字段类型动态，按 definition type 决定能力类型。
+     *
+     * @param array $field 字段结构（含 slug / type）
+     * @param string $defaultLang
+     * @return string 无可用应用或类型不支持时返回空串
+     */
+    private function buildFieldAiButton(array $field, $defaultLang)
+    {
+        if (!class_exists('Dou\\Admin\\Service\\Ai\\AiToolbarBuilder')) {
+            return '';
+        }
+        $slug = isset($field['slug']) ? (string) $field['slug'] : '';
+        $type = isset($field['type']) ? (string) $field['type'] : '';
+        if ($slug === '') {
+            return '';
+        }
+
+        if ($type === 'editor') {
+            $target = 'metadata_editor_' . $defaultLang . '_' . $slug;
+            $aiType = \Dou\Admin\Service\Field\FieldRegistry::AI_CONTENT;
+        } elseif ($type === 'input' || $type === 'textarea') {
+            $target = 'metadata[' . $defaultLang . '][' . $slug . ']';
+            $aiType = \Dou\Admin\Service\Field\FieldRegistry::AI_TEXT;
+        } elseif ($type === 'image') {
+            $target = 'metadata[' . $defaultLang . '][' . $slug . ']';
+            $aiType = \Dou\Admin\Service\Field\FieldRegistry::AI_IMAGE;
+        } else {
+            return '';
+        }
+
+        return app(\Dou\Admin\Service\Ai\AiToolbarBuilder::class)->assistTrigger($target, $aiType);
     }
 
     /**
@@ -163,7 +196,7 @@ class MetadataFormBuilder extends BaseService
 
             $fields[] = $slug;
             $target = array(
-                'kind' => $type === 'input' ? 'text' : $type,
+                'lang' => $type === 'input' ? 'text' : $type,
                 'target' => 'metadata[%s][' . $slug . ']',
                 'source' => 'metadata[' . $defaultLang . '][' . $slug . ']',
                 'inherit' => 'metadata_inherit[%s][' . $slug . ']',

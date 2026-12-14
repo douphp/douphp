@@ -21,6 +21,7 @@ use Dou\Core\Foundation\Event\Event;
 use Dou\Core\Foundation\Event\SystemEvents;
 use Dou\Core\Infra\Database\Connection;
 use Dou\Core\Infra\Log\Log;
+use Dou\Core\Service\System\ModuleLanguageManifest;
 use Dou\Core\Support\Util;
 use Dou\Vendor\Mail\Mail;
 
@@ -64,7 +65,7 @@ class SiteMail
      * `SystemEvents::ORDER_PAYMENT_SITE_MAIL_SENT` 供扩展监听。
      *
      * @param Connection $db 数据库连接（用于查询订单行）。
-     * @param array $lang 当前语言包。
+     * @param array $lang 当前请求语言包（缺订单文案键时自动回退站点默认语言包）。
      * @param mixed $orderSn 订单号。
      * @return bool 是否成功送达 SMTP/mail。
      */
@@ -84,6 +85,8 @@ class SiteMail
         if (!is_array($order) || empty($order)) {
             return false;
         }
+
+        $lang = self::orderMailLang($lang);
 
         // 收货联系人字段已迁出 dou_order，统一从 dou_order_address 快照补齐
         $addrRow = $db->table('order_address')->where('order_id', (int) $order['id'])->find();
@@ -106,9 +109,17 @@ class SiteMail
         $orderAmountFormat = Util::formatCurrency(currency()->orderAmount($order), currency()->contextForOrder($order));
         $body .= (isset($lang['order_order_amount']) ? $lang['order_order_amount'] : '') . '：' . $orderAmountFormat . '<br/>';
         $body .= (isset($lang['order_status']) ? $lang['order_status'] : '') . '：' . $statusText . '<br/>';
-        $body .= (isset($lang['order_contact']) ? $lang['order_contact'] : '') . '：' . (isset($order['contact']) ? $order['contact'] : '') . '<br/>';
-        $body .= (isset($lang['order_phone']) ? $lang['order_phone'] : '') . '：' . (isset($order['phone']) ? $order['phone'] : '') . '<br/>';
-        $body .= (isset($lang['order_address']) ? $lang['order_address'] : '') . '：' . (isset($order['address']) ? $order['address'] : '');
+        // 联系信息无值时整行略过，避免出现「联系人：」这类空标签
+        $contactRows = array(
+            'order_contact' => isset($order['contact']) ? trim((string) $order['contact']) : '',
+            'order_phone' => isset($order['phone']) ? trim((string) $order['phone']) : '',
+            'order_address' => isset($order['address']) ? trim((string) $order['address']) : '',
+        );
+        foreach ($contactRows as $langKey => $value) {
+            if ($value !== '') {
+                $body .= (isset($lang[$langKey]) ? $lang[$langKey] : '') . '：' . $value . '<br/>';
+            }
+        }
 
         $altBody = isset($lang['mail_altbody']) ? $lang['mail_altbody'] : '';
 
@@ -229,6 +240,37 @@ class SiteMail
         $altBody = strip_tags(str_replace('<br/>', "\n", $body));
 
         self::deliver($cc, $subject, $body, $altBody);
+    }
+
+    /**
+     * 解析订单通知邮件用语言表。
+     *
+     * 付款事件可能在后台（人工收款核验）或 CLI（定时任务补单）上下文中触发，
+     * 此时 LangBag 为后台语言包，缺 `order_success` / `order_sn` 等前台订单文案，
+     * 直接拼装会产出「：订单号」这类缺标签邮件。缺失时按站点默认语言包
+     * 重建前台语言表，保证对外通知文案完整；前台请求走快速路径不重复加载。
+     *
+     * @param array $lang 当前请求语言包。
+     * @return array 订单邮件用语言表（前台文案优先）。
+     */
+    private static function orderMailLang(array $lang)
+    {
+        if (isset($lang['order_sn']) && isset($lang['order_success'])) {
+            return $lang;
+        }
+
+        $ledger = (array) Config::get('module', array());
+        $allModules = isset($ledger['all_module']) ? (array) $ledger['all_module'] : array();
+        $pack = (string) Config::get('site.language.default', '');
+        $pack = $pack !== '' ? $pack : 'zh_cn';
+
+        $_LANG = array();
+        $manifest = new ModuleLanguageManifest();
+        foreach ((array) $manifest->build($allModules, $pack) as $file) {
+            require $file;
+        }
+
+        return array_replace($lang, $_LANG);
     }
 
     /**

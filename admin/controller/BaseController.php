@@ -427,4 +427,18 @@ abstract class BaseController extends CoreBaseController
 
         return app(\Dou\Admin\Service\Language\LanguageDraftService::class);
     }
+
+    /**
+     * 字段操作区按钮（多语言 + AI）。
+     *
+     * 按 field 声明表合并两类按钮；语言模块或 AI 模块缺失时各自跳过。
+     *
+     * @param string $module
+     * @param int|string $itemId
+     * @return array {btn_field: array, lang_drafts: array}
+     */
+    protected function fieldActions($module, $itemId = 0)
+    {
+        return app(\Dou\Admin\Service\Field\FieldActionService::class)->build($module, $itemId);
+    }
 }

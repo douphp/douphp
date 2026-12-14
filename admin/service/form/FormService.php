@@ -450,9 +450,9 @@ class FormService extends BaseService
         $formInfo['url'] = route('form.show', array('slug' => (string) $formInfo['slug']));
         $formInfo['data_url'] = route('admin.form.data', array('form_id' => $formId));
         $formInfo['field_url'] = route('admin.form.field', array('form_id' => $formId));
-        $languageForm = $this->languageDraftService()->buildFormState('form', $formId);
-        $formInfo['btn_lang'] = $languageForm['btn_lang'];
-        $formInfo['lang_drafts'] = $languageForm['lang_drafts'];
+        $fieldActions = app(\Dou\Admin\Service\Field\FieldActionService::class)->build('form', $formId);
+        $formInfo['btn_field'] = $fieldActions['btn_field'];
+        $formInfo['lang_drafts'] = $fieldActions['lang_drafts'];
 
         return $formInfo;
     }
@@ -464,7 +464,7 @@ class FormService extends BaseService
      */
     public function buildFormDefaultData()
     {
-        $languageForm = $this->languageDraftService()->buildFormState('form', 0);
+        $fieldActions = app(\Dou\Admin\Service\Field\FieldActionService::class)->build('form', 0);
 
         return array(
             'form_id' => '',
@@ -479,8 +479,8 @@ class FormService extends BaseService
             'notify_email' => '',
             'status' => 1,
             'sort' => 50,
-            'btn_lang' => $languageForm['btn_lang'],
-            'lang_drafts' => $languageForm['lang_drafts'],
+            'btn_field' => $fieldActions['btn_field'],
+            'lang_drafts' => $fieldActions['lang_drafts'],
         );
     }
 

@@ -34,7 +34,7 @@
              <div class="form-label">{$lang.show_name}</div>
              <div class="input-block">
               <input type="text" name="name" value="{$show.name}" size="40" class="input" />
-              <span class="action" data-field="name">{$btn_lang.name nofilter}</span>
+              <span class="action" data-field="name">{$btn_field.name nofilter}</span>
              </div>
             </div>
             <div class="form-item">
@@ -42,14 +42,14 @@
              <div class="input-block">
               {include file="inc/file_image.tpl" name="image" value=$show.image file_number=$show.file_number crop_ratio=$setting.theme.banner_img_crop}
               <p class="cue">{$setting.theme.banner_img_size}</p>
-              <p class="action" data-field="image">{$btn_lang.image nofilter}</p>
+              <p class="action" data-field="image">{$btn_field.image nofilter}</p>
              </div>
             </div>
             <div class="form-item">
              <div class="form-label">{$lang.show_link}</div>
              <div class="input-block">
               <input type="text" name="link" value="{$show.link}" size="40" class="input" />
-              <span class="action" data-field="link">{$btn_lang.link nofilter}</span>
+              <span class="action" data-field="link">{$btn_field.link nofilter}</span>
              </div>
             </div>
             <div class="slots-tab" data-dou-tab id="show-content-tabs" data-dou-tab-default="{if $show.content_mode eq 'slots'}#show-content-slots{else}#show-content-text{/if}">
@@ -64,7 +64,7 @@
                <div class="tab-pane" id="show-content-text">
                 <div class="input-block">
                  <textarea name="text" cols="50" rows="4" class="textarea">{$show.text}</textarea>
-                 <p class="action" data-field="text">{$btn_lang.text nofilter}</p>
+                 <p class="action" data-field="text">{$btn_field.text nofilter}</p>
                 </div>
                </div>
                <div class="tab-pane" id="show-content-slots" data-slots-pane>

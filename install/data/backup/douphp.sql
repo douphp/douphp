@@ -1,10 +1,10 @@
 -- DouPHP v2.x SQL Dump Program
 -- http://localhost/douphp/
 -- 
--- DATE : 2026-12-11 22:47:52
+-- DATE : 2026-12-14 15:05:27
 -- MYSQL SERVER VERSION : 5.7.44-log
 -- PHP VERSION : 8.2.36
--- DouPHP VERSION : v2.0 Release 20261212
+-- DouPHP VERSION : v2.1 Release 20261214
 
 DROP TABLE IF EXISTS `dou_admin`;
 CREATE TABLE `dou_admin` (
@@ -48,10 +48,7 @@ CREATE TABLE `dou_admin_log` (
   KEY `ip` (`ip`),
   KEY `created_at` (`created_at`),
   KEY `action` (`action`(191))
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO dou_admin_log VALUES('1','1','admin','[RESTORE]','backup','127.0.0.1','2026-12-09 14:15:39','1','douphp.zip');
-INSERT INTO dou_admin_log VALUES('2','1','admin','[BACKUP]','backup','127.0.0.1','2026-12-09 14:15:54','1','douphp.zip');
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `dou_article`;
 CREATE TABLE `dou_article` (
@@ -195,12 +192,12 @@ INSERT INTO dou_config VALUES('74','site_theme','default','hidden','','');
 INSERT INTO dou_config VALUES('75','miniprogram_code','default','hidden','','');
 INSERT INTO dou_config VALUES('76','build_date','1377768032','hidden','','');
 INSERT INTO dou_config VALUES('77','update_number','a:5:{s:6:\"update\";i:0;s:5:\"patch\";i:0;s:6:\"module\";i:0;s:6:\"plugin\";i:0;s:5:\"theme\";i:0;}','hidden','','');
-INSERT INTO dou_config VALUES('78','update_date','a:3:{s:6:\"system\";a:2:{s:6:\"update\";s:8:\"20261212\";s:5:\"patch\";s:8:\"20261212\";}s:6:\"module\";a:4:{s:7:\"article\";s:8:\"20261212\";s:7:\"product\";s:8:\"20261212\";s:8:\"language\";s:8:\"20261212\";s:4:\"form\";s:8:\"20261212\";}s:5:\"theme\";a:0:{}}','hidden','','');
+INSERT INTO dou_config VALUES('78','update_date','a:3:{s:6:\"system\";a:2:{s:6:\"update\";s:8:\"20261214\";s:5:\"patch\";s:8:\"20261214\";}s:6:\"module\";a:4:{s:7:\"article\";s:8:\"20261214\";s:7:\"product\";s:8:\"20261214\";s:8:\"language\";s:8:\"20261214\";s:4:\"form\";s:8:\"20261214\";}s:5:\"theme\";a:0:{}}','hidden','','');
 INSERT INTO dou_config VALUES('79','file_update_time','1653395208','hidden','','');
 INSERT INTO dou_config VALUES('80','cloud_account','','hidden','','');
 INSERT INTO dou_config VALUES('81','hash_code','166d0de32dafdef9ab26e10130dd115b','hidden','','');
-INSERT INTO dou_config VALUES('82','module_version','a:4:{s:7:\"article\";s:8:\"20261212\";s:7:\"product\";s:8:\"20261212\";s:8:\"language\";s:8:\"20261212\";s:4:\"form\";s:8:\"20261212\";}','hidden','','');
-INSERT INTO dou_config VALUES('83','douphp_version','v2.1 Release 20261212','hidden','','');
+INSERT INTO dou_config VALUES('82','module_version','a:4:{s:7:\"article\";s:8:\"20261214\";s:7:\"product\";s:8:\"20261214\";s:8:\"language\";s:8:\"20261214\";s:4:\"form\";s:8:\"20261214\";}','hidden','','');
+INSERT INTO dou_config VALUES('83','douphp_version','v2.1 Release 20261214','hidden','','');
 
 DROP TABLE IF EXISTS `dou_data`;
 CREATE TABLE `dou_data` (

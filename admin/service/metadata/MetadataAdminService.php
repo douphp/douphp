@@ -160,14 +160,14 @@ class MetadataAdminService extends BaseService
             ),
             'targets' => array(
                 'label' => array(
-                    'kind' => 'text',
+                    'lang' => 'text',
                     'target' => 'definition_language[%s][label]',
                     'source' => 'label',
                     'ai_field' => 'label',
                     'ai_type' => 'text',
                 ),
                 'options' => array(
-                    'kind' => 'options',
+                    'lang' => 'options',
                     'target' => 'definition_language[%s][options]',
                     'source' => 'options',
                 ),
@@ -180,7 +180,7 @@ class MetadataAdminService extends BaseService
             'type_options' => $typeOptions,
             'type_label' => lang('metadata_type_' . $field['type'], $field['type']),
             'is_edit' => $edit ? 1 : 0,
-            'btn_lang' => $btnLang,
+            'btn_field' => $btnLang,
             'definition_lang_drafts' => isset($translations['drafts']) ? $translations['drafts'] : array(),
             'extensions_baseline' => implode(',', MetadataSchema::platformFileExtensions()),
             'page_cue' => '',

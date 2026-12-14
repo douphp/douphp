@@ -106,7 +106,7 @@ class FormFieldService extends BaseService
      *
      * @param int $formId
      * @param int $fieldId 0 表示新建；非本表单的字段视为新建
-     * @return array field, field_form_action, field_form_method, field_type_options, field_btn_lang, field_extensions_baseline
+     * @return array field, field_form_action, field_form_method, field_type_options, field_btn_field, field_extensions_baseline
      */
     public function buildFieldPanelAssigns($formId, $fieldId = 0)
     {
@@ -169,7 +169,7 @@ class FormFieldService extends BaseService
             );
         }
 
-        $languageForm = $this->languageDraftService()->buildFormState('form_field', (int) $field['id']);
+        $fieldActions = app(\Dou\Admin\Service\Field\FieldActionService::class)->build('form_field', (int) $field['id']);
 
         return array(
             'field' => $field,
@@ -179,8 +179,8 @@ class FormFieldService extends BaseService
             'field_form_method' => $field['id'] > 0 ? 'PUT' : '',
             'field_validate_options' => FormFieldSchema::validatePresets(),
             'field_type_options' => $typeOptions,
-            'field_btn_lang' => $languageForm['btn_lang'],
-            'field_lang_drafts' => $languageForm['lang_drafts'],
+            'field_btn_field' => $fieldActions['btn_field'],
+            'field_lang_drafts' => $fieldActions['lang_drafts'],
             'field_extensions_baseline' => (string) Config::get('filesystems.upload_defaults.allow_extensions', ''),
         );
     }
